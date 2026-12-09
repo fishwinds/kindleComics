@@ -1,0 +1,30 @@
+.downloads { padding-block: 51px 65px; }
+.downloads-intro { padding-bottom: 27px; border-bottom: 1px solid var(--line); }
+.downloads-intro h1 { font-size: clamp(35px, 5vw, 64px); line-height: 1.13; letter-spacing: -.055em; }
+.downloads-intro h1 em { color: var(--accent); font: italic 700 1.075em/1 var(--serif); }
+.downloads-intro > p { margin-top: 13px; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.downloads-intro .download-preview-notice { width: fit-content; margin-top: 17px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: #eee1c9; font-size: 13px; }
+.downloads section { margin-top: 24px; }
+.downloads h2 { margin-bottom: 12px; font-size: clamp(21px, 2.3vw, 30px); letter-spacing: -.04em; }
+.software-grid, .plugin-grid { display: grid; gap: 14px; }
+.software-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plugin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.download-card { display: flex; flex-direction: column; align-items: start; padding: 21px; border: 1px solid var(--line); border-radius: 10px; background: var(--cream); }
+.download-card-head { width: 100%; display: flex; gap: 7px 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.download-card h3 { margin: 0; font-size: clamp(18px, 2vw, 26px); letter-spacing: -.035em; }
+.download-version { padding: 3px 7px; border-radius: 4px; background: var(--sand); color: #60412a; font: 650 13px/1.3 "IBM Plex Mono", Consolas, monospace; white-space: nowrap; }
+.download-card p { margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.download-card .download-platform { margin-top: 6px; color: var(--accent); font-size: 13px; font-weight: 700; }
+.download-card .button { margin-top: auto; }
+.download-card p:last-of-type { padding-bottom: 19px; }
+.plugin-grid .download-card { background: #f4e9d6; }
+#download-dialog .selected-package { margin-block: 7px; color: var(--accent); font-weight: 750; }
+
+@media (max-width: 760px) {
+  .downloads { padding-block: 34px 44px; }
+  .software-grid { grid-template-columns: 1fr; }
+  .download-card { padding: 17px; }
+}
+@media (max-width: 540px) {
+  .plugin-grid { grid-template-columns: 1fr; }
+}
