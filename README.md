@@ -1,2 +1,3 @@
 # kindleComics
 A private manga library for e-reader such as kindle, kobo...
+this is a promo website for kindleComics
