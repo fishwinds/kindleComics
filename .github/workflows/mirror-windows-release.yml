@@ -1,6 +1,7 @@
 name: Mirror Windows release installers to R2
 
 on:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -72,4 +73,4 @@ jobs:
           PY
           aws s3 rm "s3://$R2_BUCKET/kindlecomics/windows/" \
             --recursive --exclude "*/$RELEASE_TAG/*" --exclude "*active.json" \
-            --endpoint-url "$R2_ENDPOINT" --region auto --no-progress
+            --endpoint-url "$R2_ENDPOINT" --region auto
