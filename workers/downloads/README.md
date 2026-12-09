@@ -22,7 +22,7 @@ R2 仅保留当前 Windows 安装包，分发时旧版本文件会被清除，�
 
 - `/health` 检查 Worker 是否运行。
 - `/r2/v0.1.4/<安装文件名>` 从 R2 下载当前版本的 Windows 安装器或 BIN 分卷，并支持断点续传的 Range 请求。
-- `/github/v0.1.4/<允许的资产名>` 代理应用更新组件分片、AI 高清化 ZIP 和翻译 ZIP。
+- `/github/v0.1.4/<允许的资产名>` 代理应用更新组件分片、AI 高清化 ZIP 和翻译 ZIP 分卷。
 - `npm test` 运行 Worker 路由、资产 allowlist、R2 Range 和版本索引测试。
 
 发布站点前，验证 `/health`、R2 安装器 HEAD/Range 请求、GitHub Release 代理以及下载页的实际资产链接。8 GB 上限为 R2 中当前镜像资产总量预留余量，工作流在覆盖前会校验新版本的文件和 SHA256。

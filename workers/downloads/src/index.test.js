@@ -34,6 +34,11 @@ test("GitHub proxy only forwards approved release assets and preserves ranges", 
       "https://example.test/github/v0.1.4/other-user/private.zip",
     ), {});
     assert.equal(rejected.status, 404);
+
+    const translation = await worker.fetch(new Request(
+      "https://example.test/github/v0.1.4/KindleComics-Translation-0.16.16-01-of-06.zip",
+    ), {});
+    assert.equal(translation.status, 206);
   } finally {
     globalThis.fetch = originalFetch;
   }

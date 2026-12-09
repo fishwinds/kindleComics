@@ -3,7 +3,8 @@ const GITHUB_ASSET_PATTERNS = [
   /^(?:core|ai|translation)-\d+\.\d+\.\d+\.part\d{3}$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-SHA256\.json$/,
-  /^KindleComics-Translation-\d+\.\d+\.\d+\.zip$/,
+  /^KindleComics-Translation-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
+  /^KindleComics-Translation-\d+\.\d+\.\d+-SHA256\.json$/,
   /^manifest\.json$/,
   /^manifest\.sig$/,
 ];
