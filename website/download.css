@@ -19,11 +19,20 @@
 .download-card p:last-of-type { padding-bottom: 19px; }
 .plugin-grid .download-card { background: #f4e9d6; }
 #download-dialog .selected-package { margin-block: 7px; color: var(--accent); font-weight: 750; }
+.download-links { display: flex; flex-wrap: wrap; gap: 9px; padding-top: 15px; }
+.download-links .button { margin-top: 0; }
+.download-checksum { margin-top: 13px; padding-bottom: 0 !important; font-size: 12px !important; }
+.plugin-downloads { width: 100%; margin-top: auto; padding-top: 16px; }
+.plugin-downloads summary { color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; }
+.plugin-downloads .download-links { flex-direction: column; align-items: flex-start; gap: 9px; padding-block: 12px 3px; }
+.plugin-downloads a { font-size: 14px; }
+.button-disabled { pointer-events: none; opacity: .56; }
 
 @media (max-width: 760px) {
   .downloads { padding-block: 34px 44px; }
   .software-grid { grid-template-columns: 1fr; }
   .download-card { padding: 17px; }
+  .download-links { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 540px) {
   .plugin-grid { grid-template-columns: 1fr; }
