@@ -77,5 +77,5 @@ jobs:
           print(f"Published R2 mirror index for {index['tag']}")
           PY
           aws s3 rm "s3://$R2_BUCKET/kindlecomics/windows/" \
-            --recursive --exclude "*/$RELEASE_TAG/*" --exclude "*active.json" \
+            --recursive --exclude "$RELEASE_TAG/*" --exclude "active.json" \
             --endpoint-url "$R2_ENDPOINT" --region auto
