@@ -1,0 +1,75 @@
+name: Mirror Windows release installers to R2
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-r2-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: kindlecomics-downloads
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download setup files and checksum manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kindlecomics-release"
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP/kindlecomics-release" \
+            --pattern 'KindleComics-*-Windows-x64-*-Offline-Setup*'
+      - name: Verify checksums and enforce the 8 GB mirror cap
+        run: python scripts/mirror_release_assets.py "$RUNNER_TEMP/kindlecomics-release" "$RELEASE_TAG" --max-bytes 8000000000
+      - name: Upload and verify R2 media
+        run: |
+          python - "$RUNNER_TEMP/kindlecomics-release" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          index = json.loads((root / "active.json").read_text(encoding="utf-8"))
+          endpoint = __import__("os").environ["R2_ENDPOINT"]
+          bucket = __import__("os").environ["R2_BUCKET"]
+          for filename, asset in index["assets"].items():
+              subprocess.run([
+                  "aws", "s3", "cp", str(root / filename), f"s3://{bucket}/{asset['key']}",
+                  "--endpoint-url", endpoint, "--region", "auto",
+                  "--cache-control", "public, max-age=31536000, immutable", "--no-progress",
+                  "--content-type", "application/json" if filename.endswith(".json") else "application/zip",
+              ], check=True)
+              result = subprocess.run([
+                  "aws", "s3api", "head-object", "--bucket", bucket, "--key", asset["key"],
+                  "--endpoint-url", endpoint, "--region", "auto",
+              ], check=True, capture_output=True, text=True)
+              if json.loads(result.stdout)["ContentLength"] != asset["size"]:
+                  raise SystemExit(f"R2 size verification failed for {filename}")
+
+          subprocess.run([
+              "aws", "s3", "cp", str(root / "active.json"),
+              f"s3://{bucket}/kindlecomics/windows/active.json",
+              "--endpoint-url", endpoint, "--region", "auto",
+              "--content-type", "application/json", "--cache-control", "no-cache",
+              "--no-progress",
+          ], check=True)
+          print(f"Published R2 mirror index for {index['tag']}")
+          PY
+          aws s3 rm "s3://$R2_BUCKET/kindlecomics/windows/" \
+            --recursive --exclude "*/$RELEASE_TAG/*" --exclude "*active.json" \
+            --endpoint-url "$R2_ENDPOINT" --region auto --no-progress
