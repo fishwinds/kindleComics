@@ -31,7 +31,9 @@ jobs:
           const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets`;
           const listResponse = await fetch(`${endpoint}?per_page=100`, { headers });
           const list = await listResponse.json();
-          if (!listResponse.ok || !list.success) throw new Error(`R2 bucket list failed with HTTP ${listResponse.status}`);
+          if (!listResponse.ok || !list.success) {
+            throw new Error(`R2 bucket list failed with HTTP ${listResponse.status}: ${JSON.stringify(list.errors ?? [])}`);
+          }
           if (list.result.some((bucket) => bucket.name === bucketName)) {
             console.log(`R2 bucket ${bucketName} already exists`);
           } else {
@@ -42,7 +44,7 @@ jobs:
             });
             const created = await createResponse.json();
             if (!createResponse.ok || !created.success) {
-              throw new Error(`R2 bucket creation failed with HTTP ${createResponse.status}`);
+              throw new Error(`R2 bucket creation failed with HTTP ${createResponse.status}: ${JSON.stringify(created.errors ?? [])}`);
             }
             console.log(`Created R2 bucket ${bucketName}`);
           }
