@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="KindleComics 漫画管理。收藏与整理漫画、按 Kindle 机型批量导出、下载新卷以及翻译漫画。">
+  <meta name="theme-color" content="#f8f2e6">
+  <title>KindleComics · 漫画管理</title>
+  <link rel="icon" href="assets/app-icon.webp">
+  <link rel="stylesheet" href="site.css?v=3">
+  <script src="site.js?v=2" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">跳至正文</a>
+  <header class="masthead">
+    <div class="wrap header-row">
+      <a class="brand" href="#top"><img src="assets/app-icon.webp" alt="" width="38" height="38"><span><strong>漫画管理</strong><small>KindleComics</small></span></a>
+      <nav aria-label="宣传页导航"><a href="#kindle">Kindle 转换</a><a href="#translation">漫画翻译</a><a href="#sources">在线下载</a><a href="#shelves">两种书架</a></nav>
+      <a class="button button-light" href="download.html">下载软件 <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" id="kindle" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="kicker">KindleComics 漫画书库</p>
+        <h1 id="hero-title">把整套漫画<br>装进 <em>Kindle</em></h1>
+        <p>把 ZIP、CBZ、EPUB 或 PDF 导入书库，按 Kindle 机型批量导出 AZW3 或 MOBI，再传到已连接的阅读器。</p>
+        <div class="actions"><a class="button primary" href="download.html">下载软件 <span aria-hidden="true">↓</span></a><button type="button" class="button outline" data-open-demo>模拟批量转换 <span aria-hidden="true">→</span></button></div>
+      </div>
+      <figure class="product-view hero-view" data-gallery="kindle">
+        <div class="view-head"><strong>漫画管理</strong><div class="switcher" role="group" aria-label="选择书库截图"><button type="button" data-shot="library" aria-pressed="true">漫画书库</button><button type="button" data-shot="export" aria-pressed="false">批量导出</button></div></div>
+        <button type="button" class="open-shot" aria-label="放大漫画书库截图"><picture><source media="(max-width: 540px)" srcset="assets/library-mobile.webp"><img src="assets/library.webp" alt="应用的漫画管理界面，显示导入、分类筛选、合集、阅读进度和 Kindle 设备。" width="1440" height="655"></picture></button>
+      </figure>
+    </section>
+
+    <div class="workflow">
+      <ol class="wrap workflow-grid" aria-label="Kindle 漫画处理流程">
+        <li><strong>批量导入</strong><span>保存封面、作品和分卷</span></li>
+        <li><strong>按机型导出</strong><span>调整尺寸、跨页与翻页方向</span></li>
+        <li><strong>传输到阅读器</strong><span>确认清单后复制到已连接的 Kindle</span></li>
+      </ol>
+    </div>
+
+    <section class="wrap feature" id="translation" aria-labelledby="translation-title">
+      <div class="feature-copy">
+        <p class="kicker">漫画翻译</p><h2 id="translation-title">读原文，也能读中文</h2>
+        <p>在阅读器里打开 AI 翻译。识别对白、译成中文、去字并重新排版。可以逐页校对译文，调整文字框、字体和横竖排。</p>
+      </div>
+      <figure class="product-view" data-gallery="translation">
+        <div class="view-head"><strong>《雨天的桥》</strong><div class="switcher" role="group" aria-label="选择翻译截图"><button type="button" data-shot="reading" aria-pressed="false">日文原文</button><button type="button" data-shot="translation" aria-pressed="true">中文翻译编辑器</button></div></div>
+        <button type="button" class="open-shot" aria-label="放大中文翻译编辑器截图"><picture><img src="assets/translation-editor.webp" alt="漫画翻译编辑器里，中文对白叠加在原来的画面上，右侧文字与排版面板列出三处日文原文。" width="1440" height="960"></picture></button>
+      </figure>
+    </section>
+
+    <section class="feature-band" id="sources" aria-labelledby="sources-title">
+      <div class="wrap feature feature-reverse">
+        <div class="feature-copy">
+          <p class="kicker">在线漫画</p><h2 id="sources-title">选卷下载到书架</h2>
+          <p>从本地源解析作品链接，也可以浏览已配置的 Mihon 扩展和内置的 Mokuro.moe 日语目录。选中卷话后可以下载入库，也能收藏作品、订阅更新。</p>
+          <div class="source-demo">
+            <label for="source-chapter">演示卷册</label>
+            <div class="source-controls"><select id="source-chapter"><option>海边手记 · 第 1 卷</option><option>海边手记 · 第 2 卷</option><option>海边手记 · 第 3 卷</option></select><button id="source-download" class="button primary" type="button">模拟下载</button></div>
+            <p id="source-status" class="status" role="status"></p>
+          </div>
+        </div>
+        <figure class="product-view" data-gallery="sources">
+          <div class="view-head"><strong>在线漫画 · 卷 / 话目录</strong><span>应用截图</span></div>
+          <button type="button" class="open-shot" aria-label="放大在线漫画截图"><picture><img src="assets/online-sources.webp" alt="在线漫画的作品详情展示来源、收藏与订阅按钮，以及可选择下载的卷话目录。" width="1440" height="873"></picture></button>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap shelves" id="shelves" aria-labelledby="shelf-title">
+      <div class="shelf-copy"><p class="kicker">漫画书架</p><h2 id="shelf-title">书脊排满木柜，或用封面找书</h2><p>真实书架按卷摆放书脊，最近读过的书可封面朝外。简约书架用封面卡片展示合集、语言和阅读进度，便于筛选与批量操作。</p></div>
+      <figure class="product-view" data-gallery="shelves">
+        <div class="view-head"><strong>同一套示例书库</strong><div class="switcher" role="group" aria-label="选择书架截图"><button type="button" data-shot="real" aria-pressed="true">真实书架</button><button type="button" data-shot="library" aria-pressed="false">简约书架</button></div></div>
+        <button type="button" class="open-shot" aria-label="放大真实书架截图"><picture><source media="(max-width: 540px)" srcset="assets/real-shelf-mobile.webp"><img src="assets/real-shelf.webp" alt="应用的浅木色真实书架，分卷书脊排列在交错层板上，海边手记的封面朝外。" width="1440" height="811"></picture></button>
+      </figure>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="wrap footer-row"><a class="brand" href="#top"><img src="assets/app-icon.webp" alt="" width="32" height="32"><strong>KindleComics</strong></a><p>应用界面截图使用示例书库</p><a href="#top">回到顶部 ↑</a></div></footer>
+
+  <dialog id="kindle-demo" aria-labelledby="demo-title">
+    <div class="dialog-head"><h2 id="demo-title">模拟批量转换</h2><button class="close" type="button" aria-label="关闭转换演示" data-close>×</button></div>
+    <p>勾选示例卷册，导出后确认传输到模拟设备。</p>
+    <fieldset><legend>选择卷册</legend><div id="demo-book-list"></div></fieldset>
+    <div class="device-settings"><label for="demo-format">导出格式 <select id="demo-format"><option>AZW3</option><option>MOBI</option></select></label><span>Kindle Paperwhite · 模拟连接</span></div>
+    <p class="status" id="demo-status" role="status"></p>
+    <div class="actions dialog-actions"><button class="button outline" id="demo-export" type="button">模拟导出</button><button class="button primary" id="demo-transfer" type="button" disabled>模拟传到 Kindle</button></div>
+  </dialog>
+
+  <dialog id="screenshot-dialog" aria-labelledby="screenshot-title">
+    <div class="dialog-head"><h2 id="screenshot-title">应用截图</h2><button type="button" class="close" data-close aria-label="关闭截图">×</button></div>
+    <img id="full-screenshot" alt="">
+  </dialog>
+</body>
+</html>
