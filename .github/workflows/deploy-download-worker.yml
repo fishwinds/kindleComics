@@ -34,7 +34,9 @@ jobs:
           if (!listResponse.ok || !list.success) {
             throw new Error(`R2 bucket list failed with HTTP ${listResponse.status}: ${JSON.stringify(list.errors ?? [])}`);
           }
-          if (list.result.some((bucket) => bucket.name === bucketName)) {
+          const buckets = Array.isArray(list.result) ? list.result : list.result?.buckets;
+          if (!Array.isArray(buckets)) throw new Error("Cloudflare returned an invalid R2 bucket list");
+          if (buckets.some((bucket) => bucket.name === bucketName)) {
             console.log(`R2 bucket ${bucketName} already exists`);
           } else {
             const createResponse = await fetch(endpoint, {
