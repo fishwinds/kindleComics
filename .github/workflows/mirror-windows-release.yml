@@ -7,8 +7,6 @@ on:
         description: Published release tag to mirror
         required: true
         type: string
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   mirror:
-    if: (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v')) || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v'))
+    if: startsWith(inputs.tag, 'v')
     runs-on: ubuntu-latest
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -27,7 +25,7 @@ jobs:
       AWS_DEFAULT_REGION: auto
       R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
       R2_BUCKET: kindlecomics-downloads
-      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Download setup files and checksum manifests
