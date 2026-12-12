@@ -241,9 +241,13 @@
             <i class="magnifier" aria-hidden="true"></i>
           </button>
         </header>
+        <div class="download-sources" hidden>
+          <strong class="download-version"></strong>
+          <div class="download-source-options" role="group" aria-label="下载源"></div>
+        </div>
         <ul class="download-platforms" aria-label="下载平台">
-          <li><strong>Windows</strong><span>测试及完善中，敬请期待... ...</span></li>
-          <li><strong>macOS</strong><span>测试及完善中，敬请期待... ...</span></li>
+          <li data-download-platform="windows"><strong>Windows</strong><span>测试及完善中，敬请期待... ...</span><div class="download-links"></div></li>
+          <li data-download-platform="macos"><strong>macOS</strong><span>测试及完善中，敬请期待... ...</span><div class="download-links"></div></li>
           <li><strong>Docker</strong><span>测试及完善中，敬请期待... ...</span></li>
         </ul>
       </div>
