@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci --prefix promo/prototypes/manga-desk",
+  "buildCommand": "npm run build --prefix promo/prototypes/manga-desk",
+  "outputDirectory": "promo/prototypes/manga-desk/dist"
+}

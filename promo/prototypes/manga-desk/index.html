@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edbd85">
+  <meta name="description" content="用 KindleComics 整理、转换和翻译漫画。">
+  <title>KindleComics · 漫画编辑桌</title>
+  <link rel="icon" href="../../website/assets/app-icon.webp">
+  <style>
+    /* Paint the loading desk before any modules, images or stylesheets arrive. */
+    html { background: #80573b; }
+    body { margin: 0; }
+    #desk[inert] { position: fixed; inset: 0; overflow: hidden; opacity: 0; }
+    #desk-loader[hidden] { display: none; }
+    #desk-loader {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background:
+        linear-gradient(#251b2990, #231724ac),
+        linear-gradient(134deg, #895f4930 18%, #efbb8860 22%, transparent 45%, #79503338 53%, transparent 70%),
+        linear-gradient(0deg, #805036 0 4%, #b17a52 4% 5%, transparent 5%),
+        repeating-linear-gradient(0deg, #a96f421f 0 2px, transparent 2px 54px),
+        repeating-linear-gradient(1deg, #ffdfac29 0 1px, transparent 1px 7px),
+        radial-gradient(ellipse at 30% 15%, #f7d5a2, #d29b65);
+      color: #fff2d4;
+      text-align: center;
+      font: 650 15px/1.4 system-ui, sans-serif;
+    }
+    #desk-loader p { margin: 0 0 14px; }
+    #desk-progress {
+      display: block;
+      width: min(260px, 64vw);
+      height: 9px;
+      appearance: none;
+      overflow: hidden;
+      border: 0;
+      border-radius: 8px;
+      background: #302228;
+      color: #f5c47b;
+      box-shadow: 0 0 0 1px #fff2d445;
+    }
+    #desk-progress::-webkit-progress-bar { background: transparent; }
+    #desk-progress::-webkit-progress-value { background: #f5c47b; border-radius: inherit; }
+    #desk-progress::-moz-progress-bar { background: #f5c47b; border-radius: inherit; }
+    #desk-progress:indeterminate {
+      background: linear-gradient(#f5c47b, #f5c47b) center / 35% 100% no-repeat #302228;
+      animation: desk-progress 1.15s ease-in-out infinite alternate;
+    }
+    @keyframes desk-progress {
+      from { background-position: 0 center; }
+      to { background-position: 100% center; }
+    }
+    #desk-loader a { color: inherit; }
+    @media (prefers-reduced-motion: reduce) { #desk-progress { animation: none; } }
+  </style>
+  <noscript><style>#desk-loader > div { display: none; }</style></noscript>
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <div id="desk-loader">
+    <div>
+      <p id="desk-loading-label">正在打开漫画编辑桌</p>
+      <progress id="desk-progress" aria-labelledby="desk-loading-label"></progress>
+    </div>
+    <noscript><a href="https://kindlecomics.pages.dev/">打开 KindleComics 宣传站</a></noscript>
+  </div>
+  <main id="desk" aria-label="KindleComics 漫画编辑桌" aria-busy="true" inert>
+    <div id="lighting" aria-hidden="true"></div>
+    <a id="back" class="back" href="#desk" aria-keyshortcuts="Escape" hidden><span class="back-direction" aria-hidden="true"></span><span>返回桌面</span></a>
+    <h1 class="sr-only">KindleComics · 把整套漫画装进 Kindle</h1>
+    <section id="home" aria-label="桌面">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="wordmark">Kindle<span>Comics</span></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-label">漫画编辑桌</span>
+      </div>
+      <nav aria-label="探索 KindleComics">
+        <a class="card cover" href="#kindle">
+          <div class="cover-comic" aria-hidden="true">
+            <span class="panel panel-main">
+              <canvas class="comic" width="700" height="625"></canvas>
+              <img class="comic-mascot" src="./assets/cover-mascot.webp" width="376" height="362" alt="" fetchpriority="high">
+            </span>
+            <span class="panel panel-side"><i class="spark"></i><i class="spark spark-small"></i></span>
+          </div>
+          <span class="cover-line"><span class="cover-kicker">KINDLE 转换</span></span>
+          <strong class="cover-title">把整套漫画<br>装进 <em>Kindle</em></strong>
+          <span class="cover-bottom"><span>批量转换 · 传到阅读器</span><span class="card-arrow" aria-hidden="true"></span></span>
+        </a>
+        <a class="card translation" href="#translation">
+          <span class="bubbles" aria-hidden="true"><i>あ</i><i>译</i></span>
+          <span class="card-copy"><strong>漫画翻译</strong><small>日文对白转中文</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+        <a class="card upscale" href="#upscale">
+          <span class="upscale-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="card-copy"><strong>AI 高清化</strong><small>把模糊的漫画放清楚</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+        <a class="card sources" href="#sources">
+          <span class="source-icon" aria-hidden="true"><i></i><i></i><i>↓</i></span>
+          <span class="card-copy"><strong>在线下载</strong><small>从选卷到入库</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+        <a class="card shelves" href="#shelves">
+          <span class="shelf-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="card-copy"><strong>两种书架</strong><small>从书架到阅读器</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+        <a class="card download" href="#download">
+          <span class="download-emblem" aria-hidden="true">↓</span>
+          <span class="card-copy"><strong>下载软件</strong><small>获取 KindleComics</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+        <a class="card donate" href="#donate">
+          <span class="donate-emblem" aria-hidden="true">♥</span>
+          <span class="card-copy"><strong>支持项目</strong><small>捐赠 KindleComics</small></span>
+          <span class="card-arrow" aria-hidden="true"></span>
+        </a>
+      </nav>
+    </section>
+  </main>
+  <template id="detail-template">
+    <article>
+      <div class="detail-sheet">
+        <p class="detail-tag"></p>
+        <h2 tabindex="-1"></h2>
+        <p class="detail-description"></p>
+        <nav class="detail-tabs" aria-label="查看功能截图" hidden></nav>
+        <a class="detail-link" hidden></a>
+      </div>
+      <figure class="detail-frame" hidden>
+        <button type="button" class="detail-zoom" aria-label="放大截图" aria-pressed="false">
+          <img alt="" decoding="async">
+          <span aria-hidden="true"><i class="magnifier"></i></span>
+        </button>
+        <figcaption></figcaption>
+      </figure>
+    </article>
+  </template>
+  <template id="kindle-workflow-template">
+    <section class="detail-frame kindle-workflow" aria-label="漫画转换流程图">
+      <div class="workflow-heading">
+        <h3>漫画转换流程</h3>
+        <button type="button" class="lift-board workflow-zoom" aria-label="放大转换流程图" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
+      </div>
+
+      <div class="workflow-pair workflow-inputs" role="group" aria-label="选择漫画来源">
+        <div class="workflow-node"><strong>在线找书</strong><span>搜索后下载 · 订阅更新后自动下载</span></div>
+        <div class="workflow-node"><strong>本地导入</strong><span>ZIP、CBZ、EPUB、MOBI、PDF 或图片文件夹</span></div>
+      </div>
+      <div class="workflow-connector merge" aria-hidden="true"><i></i></div>
+      <div class="workflow-library">漫画入库</div>
+      <div class="workflow-connector split" aria-hidden="true"><i></i></div>
+
+      <div class="workflow-pair workflow-processing" role="group" aria-label="选择处理方式">
+        <div class="workflow-node workflow-automatic">
+          <strong>自动处理新书</strong>
+          <ol>
+            <li>符合清晰度规则 → <b>AI 高清化</b></li>
+            <li>原文与目标语言不同 → <b>AI 翻译</b></li>
+          </ol>
+          <span>处理结果保存到书库</span>
+        </div>
+        <div class="workflow-node workflow-manual">
+          <strong>手动批量转换</strong>
+          <span>勾选多册漫画，自选高清化、翻译和导出设置。</span>
+        </div>
+      </div>
+      <div class="workflow-connector merge to-export" aria-hidden="true"><i></i></div>
+      <div class="workflow-output workflow-pair" role="group" aria-label="导出并传输">
+        <div class="workflow-node"><strong>批量导出</strong><span>按机型处理尺寸、裁边和跨页</span><small>AZW3 · MOBI · EPUB · PDF 等</small></div>
+        <div class="workflow-next" aria-hidden="true">→</div>
+        <div class="workflow-node"><strong>传到阅读器</strong><span>连接设备，确认传输清单后保存</span></div>
+      </div>
+    </section>
+  </template>
+  <template id="shelf-video-template">
+    <figure class="detail-frame shelf-player">
+      <nav class="detail-tabs shelf-video-tabs" aria-label="书架与阅读器演示"></nav>
+      <div class="shelf-screen">
+        <img decoding="async" alt="">
+        <video preload="none" controls playsinline tabindex="0" hidden></video>
+        <button type="button" class="shelf-play" hidden><span aria-hidden="true">▶</span><span>播放演示</span></button>
+        <button type="button" class="lift-board comparison-zoom" aria-label="放大视频卡" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
+      </div>
+      <figcaption aria-live="polite"><strong></strong><span></span></figcaption>
+      <p class="shelf-video-error" role="status" hidden>视频加载失败，请重试。</p>
+    </figure>
+  </template>
+  <template id="comparison-template">
+    <figure class="detail-frame comparison-frame">
+      <div class="comparison-toolbar">
+        <div class="detail-tabs comparison-models" role="group" aria-label="高清化模型"></div>
+        <div class="comparison-pager" role="group" aria-label="切换对比页">
+          <button type="button" aria-label="上一组对比" data-page="-1">‹</button>
+          <span aria-live="polite"></span>
+          <button type="button" aria-label="下一组对比" data-page="1">›</button>
+        </div>
+      </div>
+      <div class="comparison-mat">
+        <div class="comparison-spread">
+          <div class="comparison-pages" data-layer="original"></div>
+          <div class="comparison-pages" data-layer="enhanced"></div>
+          <div class="comparison-divider" aria-hidden="true"><span>↔</span></div>
+          <input class="comparison-split" type="range" min="0" max="100" value="50" aria-label="处理前后分界线">
+        </div>
+        <button type="button" class="lift-board comparison-zoom" aria-label="放大对比" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
+      </div>
+      <figcaption><span data-source-label></span><span data-model-label></span></figcaption>
+    </figure>
+  </template>
+  <template id="translation-modes-template">
+    <ul class="translation-modes" aria-label="AI 翻译模式">
+      <li><strong>普通文本</strong>用 DeepSeek 翻译一卷约 200 页的漫画，实测约 ¥0.5–2，随时段和文本量变化。</li>
+      <li><strong>精简文本</strong>支持在本地用小体量模型翻译。</li>
+      <li><strong>高级图文</strong>结合画面和对白，用多模态模型做更精准的翻译。</li>
+    </ul>
+  </template>
+  <template id="feature-deck-template">
+    <figure class="detail-frame feature-deck">
+      <nav class="detail-tabs feature-index"></nav>
+      <div class="feature-card">
+        <div class="feature-image"></div>
+        <button type="button" class="lift-board comparison-zoom" aria-label="放大截图" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
+        <div class="feature-caption" aria-live="polite"><strong></strong><span></span></div>
+      </div>
+    </figure>
+  </template>
+  <template id="download-template">
+    <section class="clipboard detail-sheet" aria-labelledby="download-title">
+      <span class="clipboard-clip" aria-hidden="true"></span>
+      <div class="clipboard-paper">
+        <header>
+          <h2 id="download-title" tabindex="-1">下载 <em>KindleComics</em></h2>
+          <button type="button" class="lift-board" aria-label="拿起记事板" aria-pressed="false">
+            <i class="magnifier" aria-hidden="true"></i>
+          </button>
+        </header>
+        <ul class="download-platforms" aria-label="下载平台">
+          <li><strong>Windows</strong><span>测试及完善中，敬请期待... ...</span></li>
+          <li><strong>macOS</strong><span>测试及完善中，敬请期待... ...</span></li>
+          <li><strong>Docker</strong><span>测试及完善中，敬请期待... ...</span></li>
+        </ul>
+      </div>
+    </section>
+  </template>
+</body>
+</html>

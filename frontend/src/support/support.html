@@ -1,0 +1,29 @@
+<article class="support-letter">
+  <header class="support-author">
+    <img width="64" height="64" alt="飞雪一文字的头像">
+    <div><h2 tabindex="-1">支持作者</h2><span>飞雪一文字 · KindleComics 开发者</span></div>
+  </header>
+  <div class="support-note">
+    <p>大家好，我是 飞雪一文字，小马鹿kindle漫画库（kindleComics） 的开发者。</p>
+    <p>kindleComics 是一款免费开源的漫画应用，主要致力于让用户能够更方便的获取漫画并保存到自己的电子书上来阅读。<br>我负责在 Windows、macOS、Docker平台 上开发与维护这款应用，以及它的宣传网站、发布新版本和相关配套工具。</p>
+    <p>捐赠将用于支付 AI 订阅、网站托管、应用分发，以及 作者的零食。 您的鼓励会是我继续推动项目的重要动力。kindleComics 将始终保持免费开源。如果它对您有所帮助，欢迎支持请我喝可乐哈。</p>
+  </div>
+</article>
+<section class="support-menu" aria-label="捐赠选项">
+  <button type="button" data-amount="5" aria-haspopup="dialog"><span class="support-food" aria-hidden="true">🥤</span><span>请作者喝可乐</span><strong>¥5</strong></button>
+  <button type="button" data-amount="15" aria-haspopup="dialog"><span class="support-food" aria-hidden="true">🍨</span><span>请作者喝奶昔</span><strong>¥15</strong></button>
+  <button type="button" data-amount="30" aria-haspopup="dialog"><span class="support-food" aria-hidden="true">🍗</span><span>请作者吃肯德基</span><strong>¥30</strong></button>
+</section>
+<dialog class="support-payment" aria-labelledby="support-payment-title">
+  <form method="dialog"><button class="support-close" aria-label="关闭收款码" autofocus>×</button></form>
+  <h2 id="support-payment-title"></h2>
+  <p class="support-recipient">小马鹿</p>
+  <div class="support-methods" role="group" aria-label="支付方式">
+    <button type="button" data-method="alipay" aria-pressed="true">支付宝</button>
+    <button type="button" data-method="wechat" aria-pressed="false">微信支付</button>
+  </div>
+  <img class="support-qr" width="464" height="464" alt="">
+  <p class="support-scan" aria-live="polite"></p>
+  <p class="support-payment-note">请在支付 App 中核对收款人和金额。</p>
+  <a class="support-save" download>保存收款码</a>
+</dialog>
