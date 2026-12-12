@@ -12,13 +12,13 @@ export function installerPlans(release, blobBase) {
     ? blobBase.replace(/\/$/, '') : null;
   const plans = [];
 
-  function add(platform, label, github, mirrorName) {
+  function add(platform, label, github, mirrorName, helpUrl) {
     const urls = { github };
     if (mirrorName) {
       urls.cloudflare = `${r2}/${tag}/${mirrorName}`;
       if (blob) urls.vercel = `${blob}/kindlecomics/${tag}/${mirrorName}?download=1`;
     }
-    plans.push({ platform, label, urls });
+    plans.push({ platform, label, urls, helpUrl });
   }
 
   const setup = `KindleComics-${version}-Windows-x64-Setup.exe`;
@@ -33,7 +33,11 @@ export function installerPlans(release, blobBase) {
     }
   }
   const mac = `KindleComics-${version}-macOS-arm64.zip`;
-  if (assets.has(mac)) add('macos', '下载 Apple 芯片版', fromGitHub(mac), mac);
+  if (assets.has(mac)) {
+    const manualApproval = /^## macOS 首次打开\s*$/m.test(release.body || '');
+    const helpUrl = manualApproval ? `${releases}/tag/${tag}#macos-首次打开` : undefined;
+    add('macos', manualApproval ? '下载 Mac 测试版' : '下载 Apple 芯片版', fromGitHub(mac), mac, helpUrl);
+  }
   return plans;
 }
 
@@ -60,7 +64,7 @@ export function bindDesktopDownloads(board) {
       const links = plans.filter(plan => plan.platform === row.dataset.downloadPlatform);
       const slot = row.querySelector('.download-links');
       row.classList.toggle('is-available', links.length > 0);
-      slot.replaceChildren(...links.map(({ label, urls }) => {
+      slot.replaceChildren(...links.flatMap(({ label, urls, helpUrl }) => {
         const source = (selection === 'auto' ? ['cloudflare', 'vercel', 'github'] : [selection, 'github'])
           .find(key => urls[key]);
         const anchor = document.createElement('a');
@@ -69,7 +73,13 @@ export function bindDesktopDownloads(board) {
         anchor.title = sourceNames[source];
         anchor.target = '_blank';
         anchor.rel = 'noopener';
-        return anchor;
+        if (!helpUrl) return [anchor];
+        const help = document.createElement('a');
+        help.href = helpUrl;
+        help.textContent = '首次打开说明';
+        help.target = '_blank';
+        help.rel = 'noopener';
+        return [anchor, help];
       }));
     }
     for (const button of buttons.querySelectorAll('button')) {
