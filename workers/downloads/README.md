@@ -1,8 +1,8 @@
 # KindleComics 下载分发
 
-GitHub Release 保存 Windows 安装包、更新清单和 AI 组件。Cloudflare R2 只保存当前版本的 Windows Lite 与 Full 安装包。Cloudflare Worker 从 R2 提供安装器，并把 AI 组件分卷和翻译 ZIP 的请求代理到 GitHub Release。
+GitHub Release 保存 Windows 与 macOS 安装包、更新资料和 AI 组件。Cloudflare R2 保存当前安装器镜像。Cloudflare Worker 从 R2 提供安装器，并把 AI 组件分卷和翻译 ZIP 的请求代理到 GitHub Release。
 
-桌面版先访问 GitHub Releases API 检查新版本，再从 Release 下载签名清单并使用内置公钥验证。应用组件的分片下载经由 Worker，下载后仍按签名清单中的 SHA-256 校验。更新检查依赖 GitHub API；如果这一步无法访问，用户可以从宣传网站手动下载安装包或组件。
+桌面版依次访问官网、Cloudflare Pages、Vercel 和 GitHub Releases 检查新版本，并验证签名。Windows 组件分片通过 GitHub 或 Worker 下载，仍按签名清单中的 SHA-256 校验。
 
 ## 部署 Worker
 
@@ -12,11 +12,13 @@ GitHub Actions 需要一个 Cloudflare API Token，配置 `Workers Scripts: Edit
 
 ## 发布与镜像
 
-将完整 Windows Release 发布到 GitHub 后，`Mirror Windows release installers to R2` 自动下载 Lite 和 Full 安装器及其分卷，核对各自 SHA256 清单，限制镜像总量不超过 8,000,000,000 字节，然后替换 R2 中的旧 Windows 镜像。校验文件写入 `kindlecomics/windows/active.json`，Worker 只允许下载索引列出的当前版本资产。
+正式发布后手动运行 `Mirror desktop release installers to R2`。工作流下载当前的 Windows 单文件安装器与 macOS 归档，也兼容 Windows 旧分卷，核对 SHA-256 后以 8,000,000,000 字节为上限上传。索引写入历史路径 `kindlecomics/windows/active.json`，Worker 通过它允许下载当前 Windows 和 macOS 资产。新对象全部上传并通过尺寸核验后，工作流才切换索引。
 
 镜像工作流使用 R2 S3 兼容凭据。将 Access Key ID 保存为 `R2_ACCESS_KEY_ID`，Secret Access Key 保存为 `R2_SECRET_ACCESS_KEY`。凭据建议只允许访问 `kindlecomics-downloads` bucket。R2 endpoint 使用 Cloudflare account ID 对应的 `r2.cloudflarestorage.com` 地址。
 
-R2 仅保留当前 Windows 安装包，分发时旧版本文件会被清除，因此每个新 Release 都需要重新运行镜像工作流。AI 高清化分卷、漫画翻译 ZIP 和应用内更新组件分片保留在 GitHub Release，由 Worker 按 allowlist 代理。
+R2 在切换版本后清理旧安装包。AI 高清化分卷、漫画翻译 ZIP 和应用内更新组件分片保留在 GitHub Release，由 Worker 按 allowlist 代理。
+
+Vercel Blob 是独立的可选镜像，有单独的 `Mirror desktop release installers to Vercel Blob` 工作流和 900,000,000 字节 Store 上限。首配和切换规则见 [三端增量更新与发布](../../docs/RELEASE_PROCESS.md#官网安装包与镜像)。
 
 ## 路径和验证
 

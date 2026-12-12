@@ -1,0 +1,55 @@
+name: Mirror desktop release installers to Vercel Blob
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Latest public release tag (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-vercel-blob-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download and verify public release installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "$latest_tag" ]]; then
+            echo "Choose the latest public release tag."
+            exit 1
+          fi
+          media="$RUNNER_TEMP/kindlecomics-blob-media"
+          mkdir -p "$media"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$media" \
+            --pattern 'KindleComics-*-Windows-x64-Setup.exe' \
+            --pattern 'KindleComics-*-Windows-x64-Setup.SHA256.json' \
+            --pattern 'KindleComics-*-macOS-arm64.zip' \
+            --pattern 'KindleComics-*-macOS-arm64.zip.sha256'
+          python scripts/mirror_release_assets.py "$media" "$RELEASE_TAG" --max-bytes 900000000
+      - name: Install the pinned Blob SDK
+        run: |
+          runtime="$RUNNER_TEMP/kindlecomics-blob-runtime"
+          mkdir -p "$runtime"
+          npm --prefix "$runtime" install --ignore-scripts --no-audit --no-fund @vercel/blob@2.9.0
+          cp scripts/mirror_vercel_blob.mjs "$runtime/"
+      - name: Enforce storage limit and upload installers
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          node "$RUNNER_TEMP/kindlecomics-blob-runtime/mirror_vercel_blob.mjs" "$RUNNER_TEMP/kindlecomics-blob-media"

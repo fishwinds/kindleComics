@@ -39,11 +39,29 @@ test("GitHub proxy only forwards approved release assets and preserves ranges", 
       "https://example.test/github/v0.1.4/KindleComics-Translation-0.16.16-01-of-06.zip",
     ), {});
     assert.equal(translation.status, 206);
+    for (const name of ["component-catalog.json", "component-catalog.sig",
+      "component-mangajanai-1200-0.1.6.part000", "patch-core-0.1.5-to-0.1.6.part000"]) {
+      const asset = await worker.fetch(new Request(`https://example.test/github/v0.1.6/${name}`), {});
+      assert.equal(asset.status, 206);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
+test("latest release lookup uses the fixed public repository", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "https://api.github.com/repos/fishwinds/kindleComics/releases/latest");
+    return Response.json({ tag_name: "v0.1.6" });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://example.test/latest-release"), {});
+    assert.deepEqual(await response.json(), { tag_name: "v0.1.6" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 test("R2 route serves the active version and returns byte ranges", async () => {
   const calls = [];
   const env = {
@@ -132,4 +150,23 @@ test("R2 route rejects stale versions and invalid ranges", async () => {
     { headers: { Range: "bytes=20-30" } },
   ), invalidRangeEnv);
   assert.equal(invalidRange.status, 416);
+});
+
+test("R2 serves macOS assets from the indexed platform path", async () => {
+  const name = "KindleComics-0.1.6-macOS-arm64.zip";
+  const key = `kindlecomics/macos/v0.1.6/${name}`;
+  const env = { RELEASES: {
+    async get(indexKey) {
+      assert.equal(indexKey, "kindlecomics/windows/active.json");
+      return { json: async () => ({ tag: "v0.1.6", assets: { [name]: { key, size: 50 } } }) };
+    },
+    async head(objectKey) {
+      assert.equal(objectKey, key);
+      return { writeHttpMetadata() {} };
+    },
+  } };
+  const response = await worker.fetch(new Request(`https://example.test/r2/v0.1.6/${name}`, { method: "HEAD" }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Length"), "50");
+  assert.equal(response.headers.get("Content-Disposition"), `attachment; filename="${name}"`);
 });

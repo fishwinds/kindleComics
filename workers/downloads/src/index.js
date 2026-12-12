@@ -1,6 +1,9 @@
 const RELEASE_RE = /^v\d+\.\d+\.\d+$/;
 const GITHUB_ASSET_PATTERNS = [
   /^(?:core|ai|translation)-\d+\.\d+\.\d+\.part\d{3}$/,
+  /^patch-core-\d+\.\d+\.\d+-to-\d+\.\d+\.\d+\.part\d{3}$/,
+  /^component-[a-z0-9-]+-\d+\.\d+\.\d+\.part\d{3}$/,
+  /^component-catalog\.(?:json|sig)$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-SHA256\.json$/,
   /^KindleComics-Translation-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
@@ -87,7 +90,9 @@ async function downloadFromR2(request, env, tag, filename) {
     return new Response("Mirror index is invalid", { status: 502, headers: responseHeaders() });
   }
   const asset = index.tag === tag ? index.assets?.[filename] : null;
-  if (!asset || asset.key !== `kindlecomics/windows/${tag}/${filename}`
+  const macArchive = `KindleComics-${tag.slice(1)}-macOS-arm64.zip`;
+  const platform = filename === macArchive || filename === macArchive + ".sha256" ? "macos" : "windows";
+  if (!asset || asset.key !== `kindlecomics/${platform}/${tag}/${filename}`
       || !Number.isSafeInteger(asset.size) || asset.size < 1) {
     return new Response("Not found", { status: 404, headers: responseHeaders() });
   }
@@ -137,6 +142,15 @@ export default {
     }
     if (url.pathname === "/health") {
       return Response.json({ ok: true, service: "kindlecomics-downloads" }, { headers: responseHeaders() });
+    }
+    if (url.pathname === "/latest-release") {
+      const upstream = await fetch("https://api.github.com/repos/fishwinds/kindleComics/releases/latest", {
+        headers: { "User-Agent": "KindleComics-Download-Proxy/1", Accept: "application/vnd.github+json" },
+        cf: { cacheEverything: true, cacheTtl: 60 },
+      });
+      return new Response(request.method === "HEAD" ? null : upstream.body, {
+        status: upstream.status, headers: responseHeaders({ "Content-Type": "application/json" }),
+      });
     }
 
     const [, source, tag, filename, ...extra] = url.pathname.split("/");
