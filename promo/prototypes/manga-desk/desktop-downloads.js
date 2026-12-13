@@ -32,11 +32,13 @@ export function installerPlans(release, blobBase) {
       add('windows', label, `${releases}/tag/${tag}#assets`, media);
     }
   }
-  const mac = `KindleComics-${version}-macOS-arm64.zip`;
+  const dmg = `KindleComics-${version}-macOS-arm64.dmg`;
+  const zip = `KindleComics-${version}-macOS-arm64.zip`;
+  const mac = assets.has(dmg) ? dmg : zip;
   if (assets.has(mac)) {
     const manualApproval = /^## macOS 首次打开\s*$/m.test(release.body || '');
     const helpUrl = manualApproval ? `${releases}/tag/${tag}#macos-首次打开` : undefined;
-    add('macos', manualApproval ? '下载 Mac 测试版' : '下载 Apple 芯片版', fromGitHub(mac), mac, helpUrl);
+    add('macos', manualApproval ? '下载 Mac 测试版' : '下载 Apple 芯片版', fromGitHub(mac), mac === zip ? zip : null, helpUrl);
   }
   return plans;
 }

@@ -3,7 +3,7 @@ import {
   LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Path,
   Matrix4, PCFShadowMap, PlaneGeometry, Scene, Shape, SRGBColorSpace, Vector2, WebGLRenderer,
 } from 'three';
-import { coffeeCup, comicDrafts, eraser, mangaBook, pencil, plant, setSquare, solid } from './desk-objects.js';
+import { coffeeCup, comicDrafts, eraser, mangaBook, pencil, plant, recordPlayer, setSquare, solid } from './desk-objects.js';
 import { windowSun } from './lighting.js';
 
 function makeTexture(width, height, paint) {
@@ -133,14 +133,16 @@ function makeRenderer(options) {
   return renderer;
 }
 
-function lightWorld(scene, shadowSize) {
+function lightWorld(scene, shadowSize, compact = false) {
   const sunlight = new DirectionalLight(0xffe3ae, 2.05);
   sunlight.castShadow = true;
   sunlight.shadow.mapSize.set(shadowSize, shadowSize);
-  sunlight.shadow.radius = 3.6;
-  sunlight.shadow.bias = -.00014;
-  sunlight.shadow.normalBias = 1.4;
-  Object.assign(sunlight.shadow.camera, { left: -1560, right: 1560, top: 1560, bottom: -1560, far: 4700 });
+  sunlight.shadow.radius = compact ? 2.2 : 3.6;
+  sunlight.shadow.bias = compact ? -.00008 : -.00014;
+  sunlight.shadow.normalBias = compact ? .85 : 1.4;
+  Object.assign(sunlight.shadow.camera, compact
+    ? { left: -950, right: 950, top: 1250, bottom: -1250, near: 100, far: 4200 }
+    : { left: -1560, right: 1560, top: 1560, bottom: -1560, near: .5, far: 4700 });
   sunlight.shadow.camera.updateProjectionMatrix();
   scene.add(sunlight, sunlight.target, new HemisphereLight(0xfff4e3, 0x936a86, 1.65));
   return (center) => {
@@ -170,15 +172,16 @@ export function buildWorld(scene, desk, compact) {
   const rim = solid(new BoxGeometry(width, 12, 8), 0xe3a26b);
   rim.position.set(0, front + 5, -3.7);
   scene.add(surface, apron, rim);
-  const aimLight = lightWorld(scene, compact ? 1024 : 2048);
+  const aimLight = lightWorld(scene, compact ? 1280 : 2048, compact);
   let lastShadow = -Infinity;
-  renderer.shadowMap.autoUpdate = !compact;
 
-  function draw(camera, center, moving) {
+  function draw(camera, center, moving, explorationDragging = false) {
     const now = performance.now();
-    // During camera travel the geometry stays put, so reuse its shadow map
-    // between updates. Restore per-frame shadows for falling and lifted cards.
-    if (!compact || !moving || now - lastShadow >= 90) {
+    const throttleShadows = compact || explorationDragging;
+    renderer.shadowMap.autoUpdate = !throttleShadows;
+    // Camera travel leaves the geometry still, so cap shadow-map refreshes
+    // at 90 ms during exploration drags on both desktop and mobile.
+    if (!throttleShadows || !moving || now - lastShadow >= 90) {
       aimLight(center);
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
@@ -190,7 +193,7 @@ export function buildWorld(scene, desk, compact) {
 
 export function coffeeForeground(desk, worldRenderer, cup, board, compact) {
   const foreground = new Scene();
-  const aimLight = lightWorld(foreground, compact ? 512 : 2048);
+  const aimLight = lightWorld(foreground, compact ? 768 : 2048, compact);
   const cupCopy = cup.clone();
   const boardDepth = new Group();
   cupCopy.matrixAutoUpdate = boardDepth.matrixAutoUpdate = false;
@@ -250,7 +253,7 @@ export function coffeeForeground(desk, worldRenderer, cup, board, compact) {
   return { draw };
 }
 
-export function dressStation(scene, station, name, redraw) {
+export function dressStation(scene, station, name, redraw, reducedMotion) {
   const group = new Group();
   group.name = `${name} props`;
   const props = [];
@@ -264,12 +267,15 @@ export function dressStation(scene, station, name, redraw) {
   }
 
   let foregroundCup;
+  let turntable;
   switch (name) {
     case 'desk': {
       const pen = inkPen();
       pen.position.z = 12.4;
       add(pen, -.24, [-500, -309], [-86, -365]);
-      add(mangaBook(redraw), -.22, [628, 396], [181, 378]);
+      turntable = recordPlayer(reducedMotion);
+      add(turntable.model, -.12, [711, 335], [267, 330]);
+      add(mangaBook(redraw), -.22, [-591, 444], [-195, 430]);
       break;
     }
     case 'kindle':
@@ -286,7 +292,7 @@ export function dressStation(scene, station, name, redraw) {
       add(eraser(), -.15, [-229, -291], [115, -325]);
       break;
     case 'shelves':
-      add(plant(), .19, [543, 226], [158, 287]);
+      add(plant(), .19, [565, 255], [165, 309]);
       break;
     case 'download':
       add(plant(), -.31, [555, 207], [159, 224]);
@@ -305,5 +311,5 @@ export function dressStation(scene, station, name, redraw) {
       holder.scale.setScalar(isPortrait ? .66 : 1);
     }
   }
-  return { arrange, foregroundCup };
+  return { arrange, foregroundCup, turntable };
 }

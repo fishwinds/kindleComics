@@ -74,7 +74,7 @@ export function createWindowLight(parent) {
       for (let pane = start; pane < end; pane += spacing) {
         windowBand(pane + 42, pane + spacing - 26, windowFront, windowBack, angle);
       }
-      context.filter = narrow ? 'blur(5.5px)' : 'blur(9px)';
+      context.filter = 'blur(9px)';
       context.fillStyle = '#fff3bd77';
       context.fill();
 
@@ -83,7 +83,7 @@ export function createWindowLight(parent) {
         windowBand(pane - 16, pane + 29, windowFront, windowBack, angle);
       }
       windowBand(start - spacing, end + spacing, 430, 472, angle);
-      context.filter = narrow ? 'blur(3px)' : 'blur(5px)';
+      context.filter = 'blur(5px)';
       context.fillStyle = '#492b5462';
       context.fill();
       context.filter = 'none';

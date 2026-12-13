@@ -70,6 +70,10 @@
   <main id="desk" aria-label="KindleComics 漫画编辑桌" aria-busy="true" inert>
     <div id="lighting" aria-hidden="true"></div>
     <a id="back" class="back" href="#desk" aria-keyshortcuts="Escape" hidden><span class="back-direction" aria-hidden="true"></span><span>返回桌面</span></a>
+    <button class="exploration-toggle" id="exploration-toggle" type="button" aria-label="开启自由探索模式" title="开启自由探索模式" aria-pressed="false">
+      <svg class="exploration-hand" viewBox="0 0 32 32" aria-hidden="true"><path d="M7.2 15.1V9.8a2 2 0 0 1 4 0v4.5-7.1a2 2 0 1 1 4 0v7.1-5.2a2 2 0 1 1 4 0v5.7-3.4a2 2 0 1 1 4 0v7.4a8.2 8.2 0 0 1-8.2 8.2h-.6a8.4 8.4 0 0 1-6.4-3l-4-5a2.2 2.2 0 0 1 3.3-2.9l3 3.1" /></svg>
+      <svg class="exploration-return" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 24-8-8 8-8M8 16h18" /></svg>
+    </button>
     <h1 class="sr-only">KindleComics · 把整套漫画装进 Kindle</h1>
     <section id="home" aria-label="桌面">
       <div class="brand">
@@ -123,6 +127,29 @@
         </a>
       </nav>
     </section>
+    <button class="turntable-trigger" id="turntable-trigger" type="button" aria-label="播放黑胶唱片" title="播放黑胶唱片" hidden></button>
+    <aside class="music-player" id="music-player" data-state="off" aria-label="音乐唱机">
+      <audio preload="none"></audio>
+      <button class="music-disclosure" data-music-panel type="button" aria-expanded="false" aria-controls="music-panel" aria-label="显示播放控制" title="显示播放控制" hidden>
+        <span aria-hidden="true"></span>
+      </button>
+      <section class="music-panel" id="music-panel" aria-label="唱机控制面板" hidden>
+        <input class="music-progress" type="range" min="0" max="100" step="0.1" value="0" aria-label="播放进度" data-music-progress disabled>
+        <div class="music-controls" role="group" aria-label="唱片控制">
+          <button type="button" data-music-previous aria-label="上一首" title="上一首" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z" /></svg></button>
+          <button class="music-play" type="button" data-music-toggle aria-label="播放音乐" title="播放 / 暂停">
+            <svg class="music-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z" /></svg>
+            <svg class="music-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z" /></svg>
+          </button>
+          <button type="button" data-music-next aria-label="下一首" title="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z" /></svg></button>
+          <label class="music-volume">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg>
+            <input type="range" min="0" max="100" value="100" aria-label="音量" data-music-volume>
+          </label>
+        </div>
+        <p class="music-status" data-music-status role="status" hidden></p>
+      </section>
+    </aside>
   </main>
   <template id="detail-template">
     <article>
@@ -143,39 +170,42 @@
     </article>
   </template>
   <template id="kindle-workflow-template">
-    <section class="detail-frame kindle-workflow" aria-label="漫画转换流程图">
+    <section class="detail-frame kindle-workflow" aria-label="Kindle 转换展示卡">
+      <nav class="detail-tabs kindle-tabs" aria-label="Kindle 转换演示"></nav>
       <div class="workflow-heading">
         <h3>漫画转换流程</h3>
         <button type="button" class="lift-board workflow-zoom" aria-label="放大转换流程图" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
       </div>
 
-      <div class="workflow-pair workflow-inputs" role="group" aria-label="选择漫画来源">
-        <div class="workflow-node"><strong>在线找书</strong><span>搜索后下载 · 订阅更新后自动下载</span></div>
-        <div class="workflow-node"><strong>本地导入</strong><span>ZIP、CBZ、EPUB、MOBI、PDF 或图片文件夹</span></div>
-      </div>
-      <div class="workflow-connector merge" aria-hidden="true"><i></i></div>
-      <div class="workflow-library">漫画入库</div>
-      <div class="workflow-connector split" aria-hidden="true"><i></i></div>
+      <div class="kindle-chart">
+        <div class="workflow-pair workflow-inputs" role="group" aria-label="选择漫画来源">
+          <div class="workflow-node"><strong>在线找书</strong><span>搜索后下载 · 订阅更新后自动下载</span></div>
+          <div class="workflow-node"><strong>本地导入</strong><span>ZIP、CBZ、EPUB、MOBI、PDF 或图片文件夹</span></div>
+        </div>
+        <div class="workflow-connector merge" aria-hidden="true"><i></i></div>
+        <div class="workflow-library">漫画入库</div>
+        <div class="workflow-connector split" aria-hidden="true"><i></i></div>
 
-      <div class="workflow-pair workflow-processing" role="group" aria-label="选择处理方式">
-        <div class="workflow-node workflow-automatic">
-          <strong>自动处理新书</strong>
-          <ol>
-            <li>符合清晰度规则 → <b>AI 高清化</b></li>
-            <li>原文与目标语言不同 → <b>AI 翻译</b></li>
-          </ol>
-          <span>处理结果保存到书库</span>
+        <div class="workflow-pair workflow-processing" role="group" aria-label="选择处理方式">
+          <div class="workflow-node workflow-automatic">
+            <strong>自动处理新书</strong>
+            <ol>
+              <li>符合清晰度规则 → <b>AI 高清化</b></li>
+              <li>原文与目标语言不同 → <b>AI 翻译</b></li>
+            </ol>
+            <span>处理结果保存到书库</span>
+          </div>
+          <div class="workflow-node workflow-manual">
+            <strong>手动批量转换</strong>
+            <span>勾选多册漫画，自选高清化、翻译和导出设置。</span>
+          </div>
         </div>
-        <div class="workflow-node workflow-manual">
-          <strong>手动批量转换</strong>
-          <span>勾选多册漫画，自选高清化、翻译和导出设置。</span>
+        <div class="workflow-connector merge to-export" aria-hidden="true"><i></i></div>
+        <div class="workflow-output workflow-pair" role="group" aria-label="导出并传输">
+          <div class="workflow-node"><strong>批量导出</strong><span>按机型处理尺寸、裁边和跨页</span><small>AZW3 · MOBI · EPUB · PDF 等</small></div>
+          <div class="workflow-next" aria-hidden="true">→</div>
+          <div class="workflow-node"><strong>传到阅读器</strong><span>连接设备，确认传输清单后保存</span></div>
         </div>
-      </div>
-      <div class="workflow-connector merge to-export" aria-hidden="true"><i></i></div>
-      <div class="workflow-output workflow-pair" role="group" aria-label="导出并传输">
-        <div class="workflow-node"><strong>批量导出</strong><span>按机型处理尺寸、裁边和跨页</span><small>AZW3 · MOBI · EPUB · PDF 等</small></div>
-        <div class="workflow-next" aria-hidden="true">→</div>
-        <div class="workflow-node"><strong>传到阅读器</strong><span>连接设备，确认传输清单后保存</span></div>
       </div>
     </section>
   </template>

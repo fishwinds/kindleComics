@@ -14,6 +14,7 @@ import { createShelfVideos } from './shelf-videos.js';
 import { createSourcesDemo } from './sources-demo.js';
 import { createImageStatus, mobileDesk, previewAsset } from './preview-images.js';
 import { createWindowLight } from './lighting.js';
+import { bindMusicPlayer } from './music-player.js';
 import { buildWorld, coffeeForeground, dressStation } from './props.js';
 import deskStyles from './style.css?inline';
 
@@ -29,7 +30,7 @@ const features = {
     description: '按机型批量转换漫画。保存预设，新书入库后自动处理。',
     tint: '#ffdb92',
     link: ['下载软件', '#download'],
-    position: [1490, 130],
+    position: [1840, 130],
   },
   translation: {
     tag: '漫画翻译',
@@ -50,8 +51,9 @@ const features = {
     title: '从书架到阅读器',
     description: '在简约书架按封面找书，或在拟物书架翻看书脊。选好一册，打开阅读器接着读。',
     tint: '#b0dded',
-    position: [1190, 1210],
-    portrait: [419, 1350],
+    // Leave room for the home turntable's raised lid in the shared scene.
+    position: [1190, 1530],
+    portrait: [419, 1285],
   },
   upscale: {
     tag: 'AI 高清化',
@@ -74,6 +76,8 @@ const exportShots = [
 ].filter(([, image]) => image);
 
 const desk = document.querySelector('#desk');
+const turntableTrigger = document.querySelector('#turntable-trigger');
+const explorationToggle = document.querySelector('#exploration-toggle');
 const initialMascot = document.querySelector('.comic-mascot');
 const back = document.querySelector('#back');
 const template = document.querySelector('#detail-template');
@@ -101,11 +105,21 @@ const projectedFaces = [];
 const paperFrustum = new Frustum();
 const viewProjection = new Matrix4();
 const paperBounds = new Sphere();
+const recordCenter = new Vector3();
+const recordEdge = new Vector3();
+const turntableBoundsLocal = [
+  [-280, -210, 0], [280, -210, 0], [280, 210, 0], [-280, 210, 0],
+  [-280, -210, 460], [280, -210, 460], [280, 210, 460], [-280, 210, 460],
+];
+const turntableBounds = turntableBoundsLocal.map(([x, y, z]) => new Vector3(x, y, z));
 const clipToScreen = new Matrix4();
 const faceOrigin = new Matrix4();
 const faceProjection = new Matrix4();
 let focusStation = 'desk';
 let animation = 0;
+let exploring = false;
+let explorationPointer = null;
+let suppressExplorationClick = false;
 let redrawFrame = 0;
 let resizeFrame = 0;
 let layoutWidth = 0;
@@ -130,8 +144,8 @@ const faceObserver = new ResizeObserver((entries) => {
 });
 
 function makeStation(name, desktop, portrait = desktop) {
-  const station = { center: new Vector2(), desktop, portrait, objects: [] };
-  station.props = webgl ? dressStation(scene, station.center, name, scheduleRedraw) : null;
+  const station = { name, center: new Vector2(), desktop, portrait, objects: [] };
+  station.props = webgl ? dressStation(scene, station.center, name, scheduleRedraw, reducedMotion) : null;
   stations.set(name, station);
   return station;
 }
@@ -139,7 +153,7 @@ function makeStation(name, desktop, portrait = desktop) {
 function place(station, element, desktop, portrait, { interactive = true, projected = false } = {}) {
   const object = new CSS3DObject(element);
   object.rotation.order = 'ZYX';
-  const physical = element.matches('.card, .detail-sheet, .detail-frame') ? makePaperCard?.(element) : null;
+  const physical = element.matches('.brand, .card, .detail-sheet, .detail-frame') ? makePaperCard?.(element) : null;
   if (physical) {
     element.classList.add('paper-surface');
     scene.add(physical.group);
@@ -218,8 +232,8 @@ function fillDetails(name, feature) {
 
   const largeDisplay = ['kindle', 'upscale', 'translation', 'sources'].includes(name);
   sheet.classList.toggle('comparison-note', largeDisplay);
-  const portraitNote = name === 'kindle' ? 174 : name === 'translation' ? 163 : largeDisplay ? 188 : 126;
-  const desktopNote = name === 'kindle' ? [-448, 37, 2.6] : largeDisplay ? [-418, 31, 3] : [-387, 10, 3];
+  const portraitNote = name === 'kindle' ? 188 : name === 'translation' ? 163 : largeDisplay ? 188 : 126;
+  const desktopNote = name === 'kindle' ? [-420, 31, 2.6] : largeDisplay ? [-418, 31, 3] : [-387, 10, 3];
   sheet.classList.toggle('kindle-note', name === 'kindle');
   const panel = place(station, sheet, desktopNote,
     [0, portraitNote, 2]);
@@ -255,23 +269,23 @@ function fillDetails(name, feature) {
     return;
   }
 
-  fillKindleWorkflow(station, tabs, frame);
+  fillKindleWorkflow(station, frame);
 }
 
-function fillKindleWorkflow(station, tabs, frame) {
-  const chart = document.querySelector('#kindle-workflow-template').content.firstElementChild.cloneNode(true);
-  const diagram = place(station, chart, [206, 4, -1.4], [0, -129, -.7], { projected: true });
-  bindLift(diagram, chart.querySelector('button'), '放大转换流程图', '放下转换流程图', true);
-
-  frame.hidden = false;
-  frame.classList.add('kindle-export-shot');
-  const gallery = place(station, frame, [203, 8, -2.3], [0, -126, -1.5], { projected: true });
-  bindLift(gallery, frame.querySelector('button'), '放大截图', '放下展示卡', true);
+function fillKindleWorkflow(station, frame) {
+  const board = document.querySelector('#kindle-workflow-template').content.firstElementChild.cloneNode(true);
+  const tabs = board.querySelector('.kindle-tabs');
+  const chart = board.querySelector('.kindle-chart');
+  const heading = board.querySelector('h3');
+  const zoom = board.querySelector('.workflow-zoom');
   const image = frame.querySelector('img');
-  const trackImage = createImageStatus(frame);
   const caption = frame.querySelector('figcaption');
-  tabs.hidden = false;
-  tabs.setAttribute('aria-label', 'Kindle 转换演示');
+  frame.className = 'kindle-export-shot';
+  frame.querySelector('.detail-zoom').replaceWith(image);
+  board.append(frame);
+  const trackImage = createImageStatus(frame);
+  const piece = place(station, board, [206, 4, -1.4], [0, -125, -.7], { projected: true });
+  bindLift(piece, zoom, '放大转换流程图', '放下转换流程图', true);
 
   const buttons = ['处理流程', ...exportShots.map(([title]) => title)].map((title, index) => {
     const button = document.createElement('button');
@@ -282,25 +296,34 @@ function fillKindleWorkflow(station, tabs, frame) {
     return button;
   });
 
-  function show(index, initial = false) {
+  function show(index) {
+    board.classList.toggle('show-export-shot', index !== 0);
+    chart.hidden = index !== 0;
+    frame.hidden = index === 0;
+    const label = index ? '放大截图' : '放大转换流程图';
+    const returnLabel = index ? '放下展示卡' : '放下转换流程图';
+    Object.assign(piece.lift, { label, returnLabel });
+    zoom.setAttribute('aria-label', liftedPiece === piece ? returnLabel : label);
     if (index) {
       const [title, url, summary] = exportShots[index - 1];
-      image.alt = `${title} · 应用截图`;
+      heading.textContent = title;
+      image.alt = title + ' · 应用截图';
       image.src = url;
       trackImage([image]);
       caption.textContent = summary;
+    } else {
+      heading.textContent = '漫画转换流程';
     }
-    showPiece(diagram, index === 0);
-    showPiece(gallery, index !== 0);
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
-    if (!initial) {
-      paperLayoutDirty = true;
-      setActiveStation(focusStation);
-      draw();
+    paperLayoutDirty = true;
+    if (liftedPiece === piece) {
+      measureLift(piece);
+      poseLift(piece, liftProgress);
     }
+    scheduleRedraw();
   }
 
-  show(0, true);
+  show(0);
 }
 
 function showPiece(piece, visible) {
@@ -347,10 +370,15 @@ function fillTranslation(station, tabs) {
 }
 
 const home = makeStation('desk', [0, 0]);
-place(home, document.querySelector('.brand'), [-438, 324, 4], [-44, 312, 3], { interactive: false });
+const turntable = home.props?.turntable;
+bindMusicPlayer(document.querySelector('#music-player'), turntableTrigger, (state) => {
+  turntable?.setState(state);
+  if (focusStation === 'desk') scheduleRedraw();
+});
+place(home, document.querySelector('.brand'), [-422, 308, 4], [-50, 274, 3], { interactive: false });
 place(home, document.querySelector('.cover'), [-310, -1, 3.2], [0, 136, 2.5]);
 place(home, document.querySelector('.translation'), [269, 164, -5], [-86, -66, 4]);
-place(home, document.querySelector('.upscale'), [295, 321, 3], [85, -67, -4]);
+place(home, document.querySelector('.upscale'), [252, 315, 3], [85, -67, -4]);
 place(home, document.querySelector('.sources'), [134, -46, 4], [-88, -186, 4]);
 place(home, document.querySelector('.shelves'), [388, -54, -5.5], [87, -190, -5.5]);
 place(home, document.querySelector('.download'), [250, -231, 2.4], [-87, -293, 2]);
@@ -363,11 +391,21 @@ const { letter, menu, payment } = createSupport();
 letter.classList.add('detail-sheet');
 menu.classList.add('detail-sheet');
 donate.heading = letter.querySelector('h2');
-place(donate, letter, [-196, 27, 2.6], [0, 86, 1]);
-place(donate, menu, [326, -15, -3], [0, -249, -1.5]);
+const supportLetterZoom = document.createElement('button');
+supportLetterZoom.type = 'button';
+supportLetterZoom.className = 'lift-board support-letter-zoom';
+supportLetterZoom.setAttribute('aria-label', '放大作者说明');
+supportLetterZoom.setAttribute('aria-pressed', 'false');
+supportLetterZoom.innerHTML = '<i class="magnifier" aria-hidden="true"></i>';
+letter.append(supportLetterZoom);
+const supportLetter = place(donate, letter, [-196, 27, 2.6], [0, 86, 1]);
+bindLift(supportLetter, supportLetterZoom, '放大作者说明', '放下作者说明', true);
+supportLetter.lift.lightenSurfaceWhenRaised = true;
+const supportMenu = place(donate, menu, [326, -15, -3], [0, -249, -1.5]);
+supportLetter.lift.hideWhileRaised = supportMenu;
 document.body.append(payment);
 
-const download = makeStation('download', [2870, 110]);
+const download = makeStation('download', [3150, 110], [2870, 110]);
 const board = document.querySelector('#download-template').content.firstElementChild.cloneNode(true);
 const liftButton = board.querySelector('.lift-board');
 download.heading = board.querySelector('h2');
@@ -415,6 +453,7 @@ function resize(render = true) {
     0, 0, 0, 1,
   );
   windowLight.resize(width, height, portrait);
+  turntableTrigger.classList.toggle('is-wide', compact);
 
   // Start from the composition in the viewfinder and place each object along
   // the camera ray where it meets the desk. Keep the cards on the same plane.
@@ -446,7 +485,7 @@ function resize(render = true) {
     measureLift(liftedPiece);
     poseLift(liftedPiece, liftProgress);
   }
-  if (!animation) center.copy(stations.get(focusStation).center);
+  if (!animation && !exploring) center.copy(stations.get(focusStation).center);
   // Direction hints use the camera at each card's own resting viewpoint.
   for (const station of stations.values()) {
     aimCamera(station.center, cameraDistance);
@@ -471,12 +510,107 @@ function aimCamera(at, distance) {
   camera.updateMatrixWorld();
 }
 
+function setExploration(active) {
+  if (active && animation) {
+    cancelAnimationFrame(animation);
+    animation = 0;
+    setActiveStation(focusStation);
+  }
+  exploring = active;
+  explorationPointer = null;
+  desk.classList.toggle('exploring', active);
+  updateExplorationToggle(active);
+  if (!animation) draw();
+  return true;
+}
+
+function updateExplorationToggle(active) {
+  const label = active ? '前往最近的介绍页' : '开启自由探索模式';
+  explorationToggle.setAttribute('aria-pressed', String(active));
+  explorationToggle.setAttribute('aria-label', label);
+  explorationToggle.title = label;
+}
+
+function activateExploration() {
+  setExploration(true);
+}
+
+function closestIntroduction() {
+  return ['kindle', 'translation', 'sources', 'shelves', 'upscale']
+    .map((name) => stations.get(name))
+    .reduce((nearest, station) => center.distanceToSquared(station.center) < center.distanceToSquared(nearest.center)
+      ? station : nearest);
+}
+
+function finishExploration() {
+  const nearest = closestIntroduction();
+  setExploration(false);
+  goTo(`#${nearest.name}`);
+}
+
 function scheduleRedraw() {
   if (!cameraDistance || redrawFrame || animation || introFrame || liftFrame) return;
   redrawFrame = requestAnimationFrame(() => {
     redrawFrame = 0;
     if (!animation && !introFrame && !liftFrame) draw();
   });
+}
+
+function placeTurntableTrigger() {
+  turntableTrigger.hidden = !__TURNTABLE_AUDIO_AVAILABLE__ || !turntable || worldCanvas.hidden
+    || (focusStation !== 'desk' && !exploring) || Boolean(animation);
+  if (turntableTrigger.hidden) return;
+  if (compact) {
+    const model = turntable.model;
+    model.updateWorldMatrix(true, false);
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const [index, corner] of turntableBounds.entries()) {
+      corner.applyMatrix4(model.matrixWorld).project(camera);
+      const x = (corner.x + 1) * layoutWidth / 2;
+      const y = (1 - corner.y) * layoutHeight / 2;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      corner.set(...turntableBoundsLocal[index]);
+    }
+    const padding = 10;
+    left = Math.max(0, left - padding);
+    right = Math.min(layoutWidth, right + padding);
+    top = Math.max(0, top - padding);
+    bottom = Math.min(layoutHeight, bottom + padding);
+    turntableTrigger.hidden = right - left < 24 || bottom - top < 24;
+    if (!turntableTrigger.hidden) {
+      Object.assign(turntableTrigger.style, {
+        left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px',
+      });
+    }
+    return;
+  }
+  // The desktop target follows the visible record as the viewport changes.
+  const platter = turntable.platter;
+  platter.updateWorldMatrix(true, false);
+  platter.getWorldPosition(recordCenter);
+  recordCenter.project(camera);
+  platter.getWorldPosition(recordEdge);
+  recordEdge.x -= 124 * platter.matrixWorld.getMaxScaleOnAxis();
+  recordEdge.project(camera);
+  const x = (recordCenter.x + 1) * layoutWidth / 2;
+  const y = (1 - recordCenter.y) * layoutHeight / 2;
+  const radius = Math.max(24, (recordCenter.x - recordEdge.x) * layoutWidth / 2);
+  const left = Math.max(0, x - radius);
+  const right = Math.min(layoutWidth, x + radius);
+  const top = Math.max(0, y - radius * .62);
+  const bottom = Math.min(layoutHeight, y + radius * .62);
+  turntableTrigger.hidden = right - left < 24 || bottom - top < 24;
+  if (!turntableTrigger.hidden) {
+    Object.assign(turntableTrigger.style, {
+      left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px',
+    });
+  }
 }
 
 function cullPaper(active) {
@@ -537,9 +671,12 @@ function draw(lift = 0, elapsed = null) {
     if (piece.object.visible && piece.object.element.style.visibility !== 'hidden') projectFace(piece);
   }
   if (worldCanvas && !worldCanvas.hidden) {
-    webgl.draw(camera, center, Boolean(animation));
+    const playing = turntable?.update(performance.now());
+    webgl.draw(camera, center, Boolean(animation || playing || explorationPointer?.moved), Boolean(explorationPointer?.moved));
     foreground.draw(camera, center);
+    if (playing && focusStation === 'desk') scheduleRedraw();
   }
+  placeTurntableTrigger();
   windowLight.render(camera, liftProgress > 0 ? liftedPiece : null);
 }
 
@@ -603,11 +740,15 @@ function setLift(piece, raised, immediate = false) {
   cancelAnimationFrame(liftFrame);
   const { button, label, returnLabel } = piece.lift;
   const element = piece.object.element;
+  if (piece.lift.lightenSurfaceWhenRaised && piece.physical?.surface) {
+    piece.physical.surface.material[0].emissiveIntensity = raised ? .38 : .18;
+  }
   button.setAttribute('aria-pressed', String(raised));
   button.setAttribute('aria-label', raised ? returnLabel : label);
   if (raised) {
     element.classList.add('raised');
     liftedPiece = piece;
+    if (piece.lift.hideWhileRaised) setPieceVisible(piece.lift.hideWhileRaised, false);
     measureLift(piece);
     setActiveStation(focusStation);
   }
@@ -622,12 +763,18 @@ function setLift(piece, raised, immediate = false) {
       element.classList.remove('raised');
       element.style.removeProperty('--shot-exposure');
       liftedPiece = null;
+      if (piece.lift.hideWhileRaised) setPieceVisible(piece.lift.hideWhileRaised, true);
       if (!animation) setActiveStation(focusStation);
     }
     if (!animation) draw();
     liftFrame = time === 1 ? 0 : requestAnimationFrame(move);
   }
   move(started);
+}
+
+function setPieceVisible(piece, visible) {
+  piece.object.visible = visible;
+  if (piece.physical) piece.physical.group.visible = visible;
 }
 
 function closeLift() {
@@ -662,7 +809,8 @@ function navigate(name, immediate = false) {
   const previous = focusStation;
   const station = stations.get(name);
   const start = center.clone();
-  if (!immediate && name === previous) return;
+  if (!immediate && name === previous && center.distanceToSquared(station.center) < 1) return;
+  if (exploring) setExploration(false);
   if (introFrame) {
     cancelAnimationFrame(introFrame);
     introFrame = 0;
@@ -726,6 +874,12 @@ function goTo(hash) {
 }
 
 desk.addEventListener('click', (event) => {
+  if (suppressExplorationClick) {
+    event.preventDefault();
+    event.stopPropagation();
+    suppressExplorationClick = false;
+    return;
+  }
   if (liftedPiece && !liftedPiece.object.element.contains(event.target) && !back.contains(event.target)) {
     event.preventDefault();
     closeLift();
@@ -739,6 +893,61 @@ desk.addEventListener('click', (event) => {
   goTo(link.hash);
 });
 
+explorationToggle.addEventListener('click', () => {
+  if (exploring) {
+    finishExploration();
+    return;
+  }
+  activateExploration();
+});
+
+desk.addEventListener('pointerdown', (event) => {
+  if (!exploring || !event.isPrimary || event.button !== 0 ||
+      event.target.closest('button, input, select, textarea, video, audio, [role="slider"]')) return;
+  explorationPointer = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    moved: false,
+  };
+});
+
+window.addEventListener('pointermove', (event) => {
+  if (!explorationPointer || event.pointerId !== explorationPointer.id) return;
+  const deltaX = event.clientX - explorationPointer.lastX;
+  const deltaY = event.clientY - explorationPointer.lastY;
+  if (!explorationPointer.moved && Math.hypot(event.clientX - explorationPointer.x, event.clientY - explorationPointer.y) < 6) return;
+  explorationPointer.moved = true;
+  explorationPointer.lastX = event.clientX;
+  explorationPointer.lastY = event.clientY;
+  const stationsInRange = [...stations.values()];
+  const minX = Math.min(...stationsInRange.map((station) => station.center.x)) - 550;
+  const maxX = Math.max(...stationsInRange.map((station) => station.center.x)) + 550;
+  const minY = Math.min(...stationsInRange.map((station) => station.center.y)) - 650;
+  const maxY = Math.max(...stationsInRange.map((station) => station.center.y)) + 650;
+  const worldPerPixel = viewHeight / layoutHeight;
+  center.x = MathUtils.clamp(center.x - deltaX * worldPerPixel, minX, maxX);
+  center.y = MathUtils.clamp(center.y + deltaY * worldPerPixel, minY, maxY);
+  draw();
+  event.preventDefault();
+}, { passive: false });
+
+function finishExplorationPointer(event) {
+  if (!explorationPointer || event.pointerId !== explorationPointer.id) return;
+  const moved = explorationPointer.moved;
+  explorationPointer = null;
+  if (moved) {
+    draw();
+    suppressExplorationClick = true;
+    setTimeout(() => { suppressExplorationClick = false; }, 0);
+  }
+}
+
+window.addEventListener('pointerup', finishExplorationPointer);
+window.addEventListener('pointercancel', finishExplorationPointer);
+
 function followHistory() {
   if (!desk.inert && readRoute() !== focusStation) syncRoute();
 }
@@ -749,8 +958,10 @@ new ResizeObserver(scheduleResize).observe(desk);
 window.addEventListener('resize', scheduleResize);
 worldCanvas?.addEventListener('webglcontextlost', () => {
   worldCanvas.hidden = true;
+  turntableTrigger.hidden = true;
   desk.classList.replace('rendered-paper', 'desk-fallback');
 });
+reducedMotion.addEventListener('change', scheduleRedraw);
 worldCanvas?.addEventListener('webglcontextrestored', () => {
   worldCanvas.hidden = false;
   desk.classList.replace('desk-fallback', 'rendered-paper');
@@ -758,7 +969,9 @@ worldCanvas?.addEventListener('webglcontextrestored', () => {
 });
 window.addEventListener('keydown', (event) => {
   if (desk.inert || payment.open || document.fullscreenElement || event.key !== 'Escape') return;
-  if (liftedPiece) {
+  if (exploring) {
+    finishExploration();
+  } else if (liftedPiece) {
     closeLift();
   } else if (focusStation !== 'desk') {
     goTo('#desk');

@@ -42,7 +42,7 @@ function createPaperCard(element, grain) {
   const group = new Group();
   const cover = element.classList.contains('cover');
   const details = element.classList.contains('clipboard') ? createClipboardDetails(roundedPaper) : null;
-  const thickness = cover ? 16 : element.classList.contains('detail-frame') ? 13 : 11;
+  const thickness = cover ? 16 : element.matches('.brand, .detail-frame') ? 13 : 11;
   const paper = new MeshPhongMaterial({
     emissiveIntensity: .18,
     shininess: 23,

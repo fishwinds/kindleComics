@@ -1,7 +1,7 @@
 import {
   BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, DoubleSide,
   ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshPhysicalMaterial,
-  Path, PlaneGeometry, Shape, SRGBColorSpace, TextureLoader, TubeGeometry, Vector2, Vector3,
+  Path, PlaneGeometry, RingGeometry, Shape, SRGBColorSpace, TextureLoader, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import latteSurface from './assets/latte-surface.webp';
 import coast from '../../website/assets/coast.jpg';
@@ -333,6 +333,286 @@ export function plant() {
     plant.add(stalk);
   });
   return atDeskScale(plant, 86, 94);
+}
+
+let turntableWoodTexture;
+let vinylLabelTexture;
+
+function turntableWood() {
+  turntableWoodTexture ??= paintedTexture(256, (ctx, size) => {
+    ctx.fillStyle = '#70452f';
+    ctx.fillRect(0, 0, size, size);
+    for (let line = -size; line < size * 2; line += 9) {
+      ctx.strokeStyle = line % 27 ? '#d39a6830' : '#2b1c1e45';
+      ctx.lineWidth = line % 27 ? 1 : 2;
+      ctx.beginPath();
+      ctx.moveTo(0, line);
+      ctx.bezierCurveTo(size * .26, line + 13, size * .7, line - 8, size, line + 5);
+      ctx.stroke();
+    }
+  });
+  return turntableWoodTexture;
+}
+
+function vinylLabel() {
+  vinylLabelTexture ??= paintedTexture(256, (ctx, size) => {
+    const center = size / 2;
+    const gradient = ctx.createRadialGradient(center * .76, center * .68, 3, center, center, center);
+    gradient.addColorStop(0, '#d69357');
+    gradient.addColorStop(.62, '#a4573c');
+    gradient.addColorStop(1, '#743c36');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#f3d59d';
+    ctx.font = '900 34px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KC', center, center + 2);
+    ctx.strokeStyle = '#f4d9a077';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(center, center, 57, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  return vinylLabelTexture;
+}
+
+function roundedTurntableBody(width, depth, height, radius, material) {
+  const shape = new Shape();
+  const halfWidth = width / 2;
+  const halfDepth = depth / 2;
+  shape.moveTo(-halfWidth + radius, -halfDepth);
+  shape.lineTo(halfWidth - radius, -halfDepth);
+  shape.quadraticCurveTo(halfWidth, -halfDepth, halfWidth, -halfDepth + radius);
+  shape.lineTo(halfWidth, halfDepth - radius);
+  shape.quadraticCurveTo(halfWidth, halfDepth, halfWidth - radius, halfDepth);
+  shape.lineTo(-halfWidth + radius, halfDepth);
+  shape.quadraticCurveTo(-halfWidth, halfDepth, -halfWidth, halfDepth - radius);
+  shape.lineTo(-halfWidth, -halfDepth + radius);
+  shape.quadraticCurveTo(-halfWidth, -halfDepth, -halfWidth + radius, -halfDepth);
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelSize: 7,
+    bevelThickness: 5,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  const uvs = geometry.attributes.uv;
+  const [faces, edges] = geometry.groups;
+  for (let i = faces.start; i < faces.start + faces.count; i++) {
+    uvs.setXY(i, .5 + uvs.getX(i) / (width + 14), .5 + uvs.getY(i) / (depth + 14));
+  }
+  for (let i = edges.start; i < edges.start + edges.count; i++) {
+    uvs.setXY(i, .5 + uvs.getX(i) / (width + 14), (6 - uvs.getY(i)) / (height + 10));
+  }
+  geometry.computeVertexNormals();
+  const body = solid(geometry, material);
+  body.position.z = 5;
+  return body;
+}
+
+export function recordPlayer(reducedMotion) {
+  const player = new Group();
+  const wood = new MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: turntableWood(),
+    roughness: .72,
+    clearcoat: .14,
+    clearcoatRoughness: .58,
+  });
+  const darkWood = new MeshPhysicalMaterial({
+    color: 0x38252a,
+    roughness: .5,
+    clearcoat: .22,
+    clearcoatRoughness: .34,
+  });
+  const metal = new MeshPhysicalMaterial({
+    color: 0xd1b27b,
+    metalness: .72,
+    roughness: .25,
+    clearcoat: .32,
+    clearcoatRoughness: .2,
+  });
+  const blackMetal = new MeshPhysicalMaterial({
+    color: 0x17161a,
+    metalness: .2,
+    roughness: .31,
+    clearcoat: .3,
+    clearcoatRoughness: .2,
+  });
+  const smokedGlass = new MeshPhysicalMaterial({
+    color: 0xd7c6ad,
+    metalness: .05,
+    roughness: .18,
+    transparent: true,
+    opacity: .2,
+    clearcoat: .55,
+    clearcoatRoughness: .16,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+  const amber = new MeshPhysicalMaterial({
+    color: 0xe6ae55,
+    emissive: 0x9a4a24,
+    emissiveIntensity: .12,
+    roughness: .28,
+    metalness: .15,
+  });
+
+  const chassis = roundedTurntableBody(570, 405, 46, 24, wood);
+  chassis.position.z += 8;
+  player.add(chassis);
+  for (const x of [-224, 224]) {
+    for (const y of [-150, 150]) {
+      const foot = solid(new CylinderGeometry(21, 24, 8, 20), blackMetal);
+      foot.rotation.x = Math.PI / 2;
+      foot.position.set(x, y, 4);
+      player.add(foot);
+    }
+  }
+  const top = solid(new BoxGeometry(548, 383, 12), darkWood);
+  top.position.z = 61;
+  player.add(top);
+
+  const platter = new Group();
+  platter.position.set(-68, -9, 74);
+  const platterPlate = solid(new CylinderGeometry(150, 150, 9, 80), metal);
+  platterPlate.rotation.x = Math.PI / 2;
+  platter.add(platterPlate);
+  const vinylFinish = new MeshPhongMaterial({ color: 0x17171c, shininess: 53, specular: 0x5b5550 });
+  const vinyl = solid(new CylinderGeometry(143, 143, 3.8, 96), vinylFinish);
+  vinyl.rotation.x = Math.PI / 2;
+  vinyl.position.z = 6.2;
+  platter.add(vinyl);
+  const groove = new Mesh(new RingGeometry(44, 141, 96), new MeshPhongMaterial({
+    map: paintedTexture(512, (ctx, size) => {
+      const mid = size / 2;
+      ctx.fillStyle = '#222125';
+      ctx.fillRect(0, 0, size, size);
+      for (let r = 80; r < mid; r += 2.25) {
+        ctx.strokeStyle = r % 13 < 3 ? '#4a474b' : '#343239';
+        ctx.lineWidth = r % 13 < 3 ? .78 : .48;
+        ctx.beginPath();
+        ctx.arc(mid, mid, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }),
+    shininess: 36,
+    specular: 0x595452,
+  }));
+  groove.position.z = 8.25;
+  groove.receiveShadow = true;
+  platter.add(groove);
+  const label = solid(new CircleGeometry(40, 64), new MeshPhysicalMaterial({
+    map: vinylLabel(),
+    roughness: .48,
+    clearcoat: .18,
+  }));
+  label.castShadow = false;
+  label.position.z = 8.31;
+  platter.add(label);
+  const spindle = solid(new CylinderGeometry(5.3, 5.3, 12, 24), metal);
+  spindle.rotation.x = Math.PI / 2;
+  spindle.position.z = 10.5;
+  platter.add(spindle);
+  player.add(platter);
+
+  const knob = solid(new CylinderGeometry(18, 20, 12, 40), metal);
+  knob.rotation.x = Math.PI / 2;
+  knob.position.set(205, -118, 72);
+  player.add(knob);
+  const powerLight = solid(new CylinderGeometry(5, 5, 1.5, 24), amber);
+  powerLight.rotation.x = Math.PI / 2;
+  powerLight.position.set(236, -118, 69);
+  player.add(powerLight);
+  const speedMark = solid(new BoxGeometry(58, 3, 2), metal);
+  speedMark.position.set(128, -117, 68);
+  player.add(speedMark);
+
+  const armPivot = new Group();
+  armPivot.position.set(190, 104, 95);
+  const arm = new Group();
+  const armPath = new CatmullRomCurve3([
+    new Vector3(0, 0, 0),
+    new Vector3(0, -24, 0),
+    new Vector3(-54, -68, 0),
+    new Vector3(-190, -104, 0),
+  ]);
+  arm.add(solid(new TubeGeometry(armPath, 24, 6.2, 12), metal));
+  const cartridge = solid(new BoxGeometry(27, 20, 12), blackMetal);
+  cartridge.position.set(-188, -105, -5);
+  arm.add(cartridge);
+  const stylus = solid(new BoxGeometry(3, 10, 3), metal);
+  stylus.position.set(-186, -114, -12);
+  arm.add(stylus);
+  arm.rotation.z = 1.07;
+  armPivot.add(arm);
+  const pivotCap = solid(new CylinderGeometry(23, 23, 14, 40), metal);
+  pivotCap.rotation.x = Math.PI / 2;
+  armPivot.add(pivotCap);
+  player.add(armPivot);
+
+  const lidPivot = new Group();
+  lidPivot.position.set(0, 185, 112);
+  const lid = solid(new BoxGeometry(550, 350, 4), smokedGlass);
+  lid.position.set(0, -175, 0);
+  lid.castShadow = false;
+  lidPivot.add(lid);
+  const frameTop = solid(new BoxGeometry(554, 6, 4), metal);
+  frameTop.position.set(0, -3, -2);
+  const frameBottom = solid(new BoxGeometry(554, 6, 4), metal);
+  frameBottom.position.set(0, -347, -2);
+  const frameLeft = solid(new BoxGeometry(6, 350, 4), metal);
+  frameLeft.position.set(-274, -175, -2);
+  const frameRight = solid(new BoxGeometry(6, 350, 4), metal);
+  frameRight.position.set(274, -175, -2);
+  lidPivot.add(frameTop, frameBottom, frameLeft, frameRight);
+  lidPivot.rotation.x = 0;
+  player.add(lidPivot);
+
+  const playAngle = .3;
+  const restAngle = arm.rotation.z;
+  const recordSpeed = 2 * Math.PI / 1.8;
+  let running = false;
+  let startedAt = 0;
+  let lastFrame = 0;
+  let speed = 0;
+  let fromLid = 0;
+  let fromArm = restAngle;
+  let fromPitch = 0;
+
+  function setState(state) {
+    const playing = state === 'opening' || state === 'playing';
+    if (running === playing) return;
+    running = playing;
+    startedAt = performance.now();
+    lastFrame = startedAt;
+    fromLid = lidPivot.rotation.x;
+    fromArm = arm.rotation.z;
+    fromPitch = arm.rotation.y;
+    amber.emissiveIntensity = running ? 1.1 : .12;
+  }
+
+  function update(now) {
+    const elapsed = reducedMotion.matches ? Infinity : now - startedAt;
+    const fraction = (delay, duration) => {
+      const t = Math.max(0, Math.min(1, (elapsed - delay) / duration));
+      return t * t * (3 - 2 * t);
+    };
+    const blend = (start, end, ratio) => start + (end - start) * ratio;
+    lidPivot.rotation.x = blend(fromLid, running ? -1.28 : 0, fraction(running ? 0 : 390, 470));
+    arm.rotation.z = blend(fromArm, running ? playAngle : restAngle, fraction(running ? 150 : 115, 340));
+    const raised = blend(fromPitch, .072, fraction(running ? 125 : 0, 140));
+    arm.rotation.y = blend(raised, 0, fraction(running ? 410 : 390, 160));
+    const delta = Math.max(0, Math.min(.1, (now - lastFrame) / 1000));
+    lastFrame = now;
+    speed = reducedMotion.matches ? 0 : blend(speed, running ? recordSpeed : 0, 1 - Math.exp(-7 * delta));
+    platter.rotation.z = (platter.rotation.z - speed * delta) % (Math.PI * 2);
+    return !reducedMotion.matches && (running || elapsed < 860 || speed > .015) && startedAt > 0;
+  }
+
+  return { model: atDeskScale(player, 584, 300), platter, setState, update };
 }
 
 export function setSquare() {
