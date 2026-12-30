@@ -2,6 +2,35 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./index.js";
 
+test("retired 0.1.7 installer URLs keep working without R2 objects", async (t) => {
+  const prefix = "https://example.test/r2/v0.1.7/";
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers.get("Range"), "bytes=1-3");
+    return new Response(options.method === "HEAD" ? null : "abc", {
+      status: 206, headers: { "Content-Range": "bytes 1-3/5" },
+    });
+  });
+  for (const suffix of ["Windows-x64-Setup.exe", "Windows-x64-Setup.SHA256.json",
+    "macOS-arm64.zip", "macOS-arm64.zip.sha256"]) {
+    const filename = "KindleComics-0.1.7-" + suffix;
+    for (const method of ["GET", "HEAD"]) {
+      const response = await worker.fetch(new Request(prefix + filename, {
+        method, headers: { Range: "bytes=1-3" },
+      }), {});
+      assert.equal(fetch.mock.calls.at(-1).arguments[0],
+        "https://github.com/fishwinds/kindleComics/releases/download/v0.1.7/" + filename);
+      assert.equal(response.headers.get("X-KindleComics-Origin"), "github");
+      assert.equal(response.headers.get("Content-Range"), "bytes 1-3/5");
+      assert.equal(await response.text(), method === "GET" ? "abc" : "");
+    }
+  }
+  const env = { RELEASES: { get: async () => null } };
+  for (const other of ["core-0.1.7.part000", "KindleComics-0.2.0-Windows-x64-Setup.exe"]) {
+    assert.notEqual((await worker.fetch(new Request(prefix + other), env)).status, 206);
+  }
+  assert.equal(fetch.mock.callCount(), 8);
+});
+
 test("both release channels serve independent R2 metadata and content-addressed bytes", async () => {
   const hashKey = "kindlecomics/channels/sha256/" + "a".repeat(64);
   const tag = "plugins-1.3.0";

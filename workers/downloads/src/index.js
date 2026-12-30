@@ -80,6 +80,13 @@ async function proxyGithub(request, tag, filename) {
 }
 
 async function downloadFromR2(request, env, tag, filename) {
+  // Keep the four legacy installer URLs usable after retiring their R2 copies.
+  if (tag === "v0.1.7" &&
+      /^KindleComics-0\.1\.7-(?:Windows-x64-Setup\.(?:exe|SHA256\.json)|macOS-arm64\.zip(?:\.sha256)?)$/.test(filename)) {
+    const response = await proxyGithub(request, tag, filename);
+    response.headers.set("X-KindleComics-Origin", "github");
+    return response;
+  }
   if (isPointer(tag, filename)) {
     const object = await env.RELEASES.get(`kindlecomics/channels/${tag}/${filename}`);
     if (!object) return new Response(null, { status: 404, headers: responseHeaders() });
