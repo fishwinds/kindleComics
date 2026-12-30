@@ -29,8 +29,9 @@ def cnb(method, path, body=None, missing=False):
     url = urljoin(API, path)
     if urlsplit(url).netloc != "api.cnb.cool" or not url.lower().startswith((API + BASE).lower()):
         raise ValueError("Unexpected CNB API target")
-    response = requests.request(method, url, headers={"Authorization": "Bearer " + os.environ["CNB_TOKEN"]},
-                                json=body, timeout=40, allow_redirects=False)
+    headers = {"Authorization": "Bearer " + os.environ["CNB_TOKEN"],
+               "Accept": "application/vnd.cnb.api+json"}
+    response = requests.request(method, url, headers=headers, json=body, timeout=40, allow_redirects=False)
     if missing and response.status_code == 404:
         return None
     if not 200 <= response.status_code < 300:
