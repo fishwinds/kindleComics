@@ -1,4 +1,4 @@
-import editorOverview from '../../website/assets/translation-editor.webp';
+import editorOverview from './assets/translation-editor.webp';
 import { createFeatureDeck } from './feature-deck.js';
 import { previewAsset } from './preview-images.js';
 import { createPageComparison } from './upscale-comparison.js';

@@ -1,10 +1,10 @@
 import {
-  Box3, BoxGeometry, CanvasTexture, DirectionalLight, ExtrudeGeometry, Frustum, Group, HemisphereLight,
+  Box3, BoxGeometry, CanvasTexture, ExtrudeGeometry, Group,
   LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Path,
-  Matrix4, PCFShadowMap, PlaneGeometry, Scene, Shape, SRGBColorSpace, Vector2, WebGLRenderer,
+  PCFShadowMap, PlaneGeometry, Scene, Shape, SRGBColorSpace, Vector2, WebGLRenderer,
 } from 'three';
+import { deskRightEdge, deskDepth, deskFront } from './desk-geometry.js';
 import { coffeeCup, comicDrafts, eraser, mangaBook, pencil, plant, recordPlayer, setSquare, solid } from './desk-objects.js';
-import { windowSun } from './lighting.js';
 
 function makeTexture(width, height, paint) {
   const canvas = document.createElement('canvas');
@@ -133,37 +133,18 @@ function makeRenderer(options) {
   return renderer;
 }
 
-function lightWorld(scene, shadowSize, compact = false) {
-  const sunlight = new DirectionalLight(0xffe3ae, 2.05);
-  sunlight.castShadow = true;
-  sunlight.shadow.mapSize.set(shadowSize, shadowSize);
-  sunlight.shadow.radius = compact ? 2.2 : 3.6;
-  sunlight.shadow.bias = compact ? -.00008 : -.00014;
-  sunlight.shadow.normalBias = compact ? .85 : 1.4;
-  Object.assign(sunlight.shadow.camera, compact
-    ? { left: -950, right: 950, top: 1250, bottom: -1250, near: 100, far: 4200 }
-    : { left: -1560, right: 1560, top: 1560, bottom: -1560, near: .5, far: 4700 });
-  sunlight.shadow.camera.updateProjectionMatrix();
-  scene.add(sunlight, sunlight.target, new HemisphereLight(0xfff4e3, 0x936a86, 1.65));
-  return (center) => {
-    sunlight.target.position.set(center.x, center.y, 0);
-    sunlight.position.copy(sunlight.target.position).add(windowSun);
-  };
-}
-
-export function buildWorld(scene, desk, compact) {
+export function buildWorld(scene, desk, compact, lighting) {
   const renderer = makeRenderer({ alpha: false });
   if (!renderer) {
     desk.classList.add('desk-fallback');
     return null;
   }
   renderer.domElement.className = 'world';
-  renderer.setClearColor(0x634550);
   desk.prepend(renderer.domElement);
 
-  const width = 13200;
-  const depth = 10500;
-  const front = -495;
+  const width = 2 * deskRightEdge;
+  const depth = deskDepth;
+  const front = deskFront;
   const surface = new Mesh(new PlaneGeometry(width, depth), new MeshLambertMaterial({ map: woodTexture(compact) }));
   surface.position.y = front + depth / 2;
   surface.receiveShadow = true;
@@ -171,18 +152,26 @@ export function buildWorld(scene, desk, compact) {
   apron.position.set(0, front + 13, -32.15);
   const rim = solid(new BoxGeometry(width, 12, 8), 0xe3a26b);
   rim.position.set(0, front + 5, -3.7);
-  scene.add(surface, apron, rim);
-  const aimLight = lightWorld(scene, compact ? 1280 : 2048, compact);
+  const rightApron = solid(new BoxGeometry(26,depth,64),0xbd8157);
+  rightApron.position.set(deskRightEdge-13,front+depth/2,-32.15);
+  scene.add(surface, apron, rim, rightApron);
+  const aimLight = lighting.attach(scene, compact ? 1280 : 2048);
+  let wasNight;
   let lastShadow = -Infinity;
 
-  function draw(camera, center, moving, explorationDragging = false) {
+  function draw(camera, center, moving, throttleMotion = false, roomRig = null) {
     const now = performance.now();
-    const throttleShadows = compact || explorationDragging;
+    const throttleShadows = compact || throttleMotion;
     renderer.shadowMap.autoUpdate = !throttleShadows;
-    // Camera travel leaves the geometry still, so cap shadow-map refreshes
-    // at 90 ms during exploration drags on both desktop and mobile.
+    const night = lighting.isNight();
+    if (wasNight !== night) {
+      wasNight = night;
+      renderer.setClearColor(night ? 0x151526 : 0x634550);
+      lastShadow = -Infinity;
+    }
+    aimLight(center, roomRig);
+    // Keep the light moving smoothly while limiting shadow passes during drags.
     if (!throttleShadows || !moving || now - lastShadow >= 90) {
-      aimLight(center);
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
     }
@@ -191,28 +180,28 @@ export function buildWorld(scene, desk, compact) {
   return { renderer, draw };
 }
 
-export function coffeeForeground(desk, worldRenderer, cup, board, compact) {
+export function coffeeForeground(desk, worldRenderer, cup, board, compact, lighting) {
   const foreground = new Scene();
-  const aimLight = lightWorld(foreground, compact ? 768 : 2048, compact);
+  const aimLight = lighting.attach(foreground, compact ? 768 : 2048);
   const cupCopy = cup.clone();
   const boardDepth = new Group();
   cupCopy.matrixAutoUpdate = boardDepth.matrixAutoUpdate = false;
   foreground.add(cupCopy, boardDepth);
   const depthOnly = new MeshBasicMaterial({ colorWrite: false });
-  const view = new Frustum();
-  const projection = new Matrix4();
   const cupBounds = new Box3();
   const size = new Vector2();
   let depthGeometry;
   let renderer;
   let unavailable = false;
 
-  function draw(camera, center) {
+  function updateBounds() {
+    cup.updateWorldMatrix(true, true);
+    cupBounds.setFromObject(cup);
+  }
+
+  function draw(camera, center, view) {
     // The clipboard's printed face is HTML, so render nearby cup pixels in
     // front of it only where the cup passes a depth test against the board.
-    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    view.setFromProjectionMatrix(projection);
-    cupBounds.setFromObject(cup);
     if (!view.intersectsBox(cupBounds)) {
       if (renderer) renderer.domElement.hidden = true;
       return;
@@ -250,7 +239,7 @@ export function coffeeForeground(desk, worldRenderer, cup, board, compact) {
     aimLight(center);
     renderer.render(foreground, camera);
   }
-  return { draw };
+  return { draw, updateBounds };
 }
 
 export function dressStation(scene, station, name, redraw, reducedMotion) {

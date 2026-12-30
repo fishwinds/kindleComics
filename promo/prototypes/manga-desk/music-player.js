@@ -1,14 +1,22 @@
-const tracks = [
+const dayTracks = [
   'gondola.mp3',
-  'fly-me-to-the-moon.mp3',
   'a-moment-when-tension-breaks.mp3',
   'barefoot-in-the-park.mp3',
-  'em09a-new-piano-edit.mp3',
   'waking-up-in-the-morning.mp3',
   'yoin-joryo.mp3',
   'seaside-street.mp3',
   'aqua.mp3',
 ];
+
+const nightTracks = [
+  'fly-me-to-the-moon.mp3',
+  'em09a-new-piano-edit.mp3',
+  'kk-a09-miyagi.mp3',
+];
+
+export function tracksForLight(light) {
+  return light === 'night' ? nightTracks : dayTracks;
+}
 
 const interTrackPause = 7000;
 
@@ -37,6 +45,7 @@ export function bindMusicPlayer(root, trigger, onStateChange) {
   const progress = root.querySelector('[data-music-progress]');
   const volume = root.querySelector('[data-music-volume]');
   const status = root.querySelector('[data-music-status]');
+  let tracks = tracksForLight(document.documentElement.dataset.light);
   let order = [];
   let position = -1;
   let advanceTimer;
@@ -123,6 +132,27 @@ export function bindMusicPlayer(root, trigger, onStateChange) {
     loadTrack(nextPosition);
     if (shouldPlay) void play();
   }
+
+  window.addEventListener('desklightchange', () => {
+    const playlist = tracksForLight(document.documentElement.dataset.light);
+    if (playlist === tracks) return;
+    tracks = playlist;
+    // History and shuffled indexes belong to the old playlist.
+    order = [];
+    if (position < 0) return;
+    position = -1;
+    showError('');
+    if (root.dataset.state === 'waiting') {
+      // The existing gap timer will start the new playlist at position zero.
+      audio.removeAttribute('src');
+      audio.load();
+      progress.value = 0;
+      progress.disabled = true;
+      previousButton.disabled = true;
+      return;
+    }
+    next(!audio.paused);
+  });
 
   function previous() {
     if (position < 0) return;

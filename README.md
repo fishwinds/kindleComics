@@ -18,7 +18,7 @@ npm run build --prefix promo/prototypes/manga-desk
 
 将 Git 仓库 `fishwinds/kindleComics` 导入 Vercel，项目根目录使用仓库根目录。在 **Project Settings → Environments → Production** 选择 `promo-source` 作为生产分支。根目录的 `vercel.json` 定义依赖安装、构建命令和输出目录。配置生产分支后可在 **Deployments → Create Deployment** 选择 `promo-source` 开始部署。
 
-`promo/website/assets/` 和 `frontend/src/support/` 提供站点引用的共享文件。此分支跟踪 `promo/prototypes/manga-desk/.local-art/` 中用于公开演示的 WebP 和 MP4，供干净检出构建使用。Cloudflare Pages 的现有部署来自 `promo-site` 分支。
+官网只使用 `promo/prototypes/manga-desk/`。此分支同时提供站点素材、书柜纹理、支持页面、书架试读和十首唱机音乐。根目录 `api/` 和站点目录 `functions/` 分别提供 Vercel 和 Cloudflare Pages 的应用更新接口。
 
 ## Cloudflare Pages
 

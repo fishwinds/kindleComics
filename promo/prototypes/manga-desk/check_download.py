@@ -1,109 +1,145 @@
-"""Check the download clipboard in a running Vite preview or live site."""
+"""Check release links, speed probes and the clipboard in a running Vite site."""
 
 import argparse
+import hashlib
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 
-def check_download(browser, base_url, width, height):
-    touch = width < 1000
-    page = browser.new_page(
-        viewport={"width": width, "height": height},
-        has_touch=touch,
-        is_mobile=touch,
-        reduced_motion="reduce",
-    )
-    page.route("**/api/updates/windows.json", lambda route: route.fulfill(status=404))
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-
-    try:
-        page.goto(f"{base_url}/#download")
-        expect(page.locator("#desk")).to_have_attribute("aria-busy", "false", timeout=30_000)
-        board = page.locator(".clipboard")
-        entries = board.locator(".download-platforms li")
-        expect(entries.locator("strong")).to_have_text(["Windows", "macOS", "Docker"])
-        expect(entries.locator("span")).to_have_text(["测试及完善中，敬请期待... ..."] * 3)
-        if touch and width < height:
-            expect(entries.first.locator("span")).to_have_css("font-size", "18px")
-        expect(board.locator("a, [download]")).to_have_count(0)
-        for entry in entries.all():
-            box = entry.bounding_box()
-            assert box and 0 <= box["x"] <= width - box["width"], box
-            assert 0 <= box["y"] <= height - box["height"], box
-
-        target = entries.last.locator("strong")
-        if touch:
-            target.tap()
-        else:
-            target.click()
-        expect(board.get_by_role("button", name="放下记事板")).to_have_attribute("aria-pressed", "true")
-        page.keyboard.press("Escape")
-        expect(board.get_by_role("button", name="拿起记事板")).to_be_focused()
-        if touch:
-            zoom = board.get_by_role("button", name="拿起记事板").bounding_box()
-            x, y = zoom["x"] + zoom["width"] / 2, zoom["y"] + zoom["height"] + 3
-            assert page.evaluate("([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.lift-board'))", [x, y])
-            page.touchscreen.tap(x, y)
-            expect(board.get_by_role("button", name="放下记事板")).to_have_attribute("aria-pressed", "true")
-
-        page.goto(f"{base_url}/download.html#plugins")
-        expect(page).to_have_url(f"{base_url}/#download")
-        expect(entries).to_have_count(3)
-        page.goto(f"{base_url}/#download/ai")
-        expect(entries).to_have_count(3)
-        page.goto(f"{base_url}/#upscale")
-        page.get_by_role("link", name="查看下载状态").click(timeout=30_000)
-        expect(page).to_have_url(f"{base_url}/#download")
-        expect(entries).to_have_count(3)
-        assert not errors, errors
-        print(f"{width}×{height} PASS", flush=True)
-    finally:
-        page.close()
-
-
-def check_released_downloads(browser, base_url, width, height):
+def check_download(browser, base, width, height, light, local):
     touch = width < 1000
     page = browser.new_page(
         viewport={"width": width, "height": height}, has_touch=touch, is_mobile=touch, reduced_motion="reduce",
     )
-    windows = "KindleComics-1.2.3-Windows-x64-Setup.exe"
-    macos = "KindleComics-1.2.3-macOS-arm64.zip"
+    page.set_default_timeout(15_000)
+    page.route("**/api/updates/**", lambda route: route.fulfill(status=404))
+    page.route("**/updates-stable/desktop.json", lambda route: route.fulfill(status=404))
+    errors, probes = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def probe(route):
+        request = route.request
+        probes.append((request.url, request.method, request.headers.get("range")))
+        headers = {"Access-Control-Allow-Origin": "*"}
+        if request.method == "HEAD":
+            route.fulfill(headers={**headers, "Content-Length": "4772"})
+        else:
+            route.fulfill(status=206, headers=headers, body=b"x" * 262144)
+
+    for host in ("github.com", "cnb.cool", "raw.githubusercontent.com", "kindlecomics-downloads.fish1989612.workers.dev",
+                 "kindlecomics.cc", "kindlecomics.pages.dev", "kindlecomics.vercel.app"):
+        page.route(f"https://{host}/**", probe)
+    page.route("**/r2/updates-stable/desktop.json", lambda route: route.fulfill(status=404))
+
+    try:
+        page.goto(f"{base}/?light={light}#download", wait_until="domcontentloaded")
+        expect(page.locator("#desk")).to_have_attribute("aria-busy", "false", timeout=40_000)
+        expect(page.locator("html")).to_have_attribute("data-light", light)
+        board = page.locator(".clipboard")
+        entries = board.locator(".download-platforms li")
+        expect(entries.locator("strong")).to_have_text(["Windows", "macOS", "Docker"])
+        desktop = board.locator("#desktop-source")
+        docker = board.locator("#docker-source")
+        links = board.locator(".package-link")
+        dialog = page.locator("#download-dialog")
+        expect(desktop).to_have_value("auto")
+        options = desktop.locator("option").evaluate_all("options => options.map(o => o.value)")
+        assert options == ["auto"] + (["cnb", "cloudflare"] if local else []) + ["github", "relay"], options
+        assert not probes, probes
+        for ctl in [*entries.all(), desktop, docker, *links.all(), *board.locator("[data-panel]").all()]:
+            box = ctl.bounding_box()
+            assert box and 0 <= box["x"] <= width - box["width"], box
+            assert 0 <= box["y"] <= height - box["height"], box
+        expect(entries.last.locator(".version")).to_have_text("v0.2.0")
+        for source in options[1:]:
+            desktop.select_option(source)
+            candidate = source in ("cnb", "cloudflare")
+            version = "0.2.0" if candidate else "0.1.9"
+            for i, suffix in enumerate(("Windows-x64-Setup.exe", "macOS-arm64.zip")):
+                url = links.nth(i).get_attribute("href")
+                assert url.endswith(f"/v{version}/KindleComics-{version}-{suffix}"), url
+                assert {"github": "github.com/", "relay": "/github/", "cnb": "cnb.cool/", "cloudflare": "/r2/"}[source] in url
+                expect(entries.nth(i).locator(".version")).to_have_text("v" + version + (" 候选" if candidate else ""))
+            expect(board.locator(".lift-board")).to_have_attribute("aria-pressed", "false")
+        desktop.select_option("auto")
+        board.locator('[data-panel="mac"]').click()
+        expect(dialog).to_be_visible()
+        expect(dialog.locator(".mac-candidate")).to_have_count(1)
+        assert dialog.locator(".mac-candidate").is_visible() == local
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        assert page.url.endswith("#download")
+        board.locator('[data-panel="docker"]').click()
+        expect(dialog.locator("code:visible")).to_have_text(["sh deploy.sh main", "sh deploy.sh ai"])
+        expect(dialog.locator('a[href*="hub.docker.com"]')).to_have_count(2)
+        dialog.get_by_role("button", name="关闭").click()
+        docker.select_option("raw")
+        assert links.last.get_attribute("href").startswith("https://raw.githubusercontent.com/")
+        docker.select_option("local")
+        kit = page.request.get(links.last.evaluate("a => a.href"))
+        assert kit.ok and hashlib.sha256(kit.body()).hexdigest() == "b1f183572d8c139407807e001a6f182bd80a56f67a5592fa8c46ae85a0245fdd"
+        board.locator('[data-panel="speed"]').click()
+        results = dialog.locator(".probe-results")
+        expect(results.locator("li")).to_have_count(len(options) + 1)
+        expect(results).to_contain_text("MB/s")
+        expect(results).not_to_contain_text("测速中")
+        assert all(method == "HEAD" or header == "bytes=0-262143" for _, method, header in probes), probes
+        dialog.get_by_role("button", name="官网站点").click()
+        expect(results.locator("li")).to_have_count(3)
+        expect(results).not_to_contain_text("测速中")
+        assert {urlsplit(url).netloc for url, _, _ in probes if urlsplit(url).path == "/"} == {
+            "kindlecomics.cc", "kindlecomics.pages.dev", "kindlecomics.vercel.app"}
+        dialog.get_by_role("button", name="下载源", exact=True).click()
+        dialog.locator(".retest").click()
+        results.locator("li").filter(has_text="GitHub 中转").locator("button").click()
+        expect(desktop).to_have_value("relay")
+        expect(docker).to_have_value("local")
+        expect(board.locator(".lift-board")).to_have_attribute("aria-pressed", "false")
+        entries.last.locator("strong").click()
+        expect(board.get_by_role("button", name="放下记事板")).to_have_attribute("aria-pressed", "true")
+        board.locator('[data-panel="speed"]').click()
+        page.keyboard.press("Escape")
+        expect(board.locator(".lift-board")).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Escape")
+        expect(board.get_by_role("button", name="拿起记事板")).to_be_focused()
+        if width == 1440:
+            page.goto(f"{base}/download.html#plugins", wait_until="commit")
+            expect(page).to_have_url(f"{base}/#download")
+            expect(entries).to_have_count(3, timeout=35_000)
+            page.goto(f"{base}/#download/ai")
+            expect(entries).to_have_count(3)
+            page.goto(f"{base}/#upscale")
+            page.get_by_role("link", name="查看下载状态").click(timeout=30_000)
+            expect(page).to_have_url(f"{base}/#download")
+        assert not errors, errors
+        print(f"{width}×{height} {light} downloads PASS", flush=True)
+    finally:
+        page.close()
+
+
+def check_released_downloads(browser, base):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    page.route("**/desktop.json", lambda route: route.fulfill(status=404))
     page.route("**/api/updates/windows.json", lambda route: route.fulfill(json={
-        "tag_name": "v1.2.3", "body": "## macOS 首次打开\n\n首次打开请使用系统设置。",
-        "assets": [{"name": name, "state": "uploaded"} for name in (windows, macos)],
+        "tag_name": "v1.2.3", "body": "## macOS 首次打开",
+        "assets": [{"name": "KindleComics-1.2.3-" + suffix, "state": "uploaded"}
+                   for suffix in ("Windows-x64-Setup.exe", "macOS-arm64.zip")],
     }))
-    page.route("**/r2/v1.2.3/**", lambda route: route.fulfill(
-        status=200 if route.request.url.endswith(windows) else 404,
+    page.route("**/v1.2.3/**", lambda route: route.fulfill(
+        status=404 if "/github/" in route.request.url and route.request.url.endswith(".zip") else 200,
         headers={"Access-Control-Allow-Origin": "*", "Content-Length": "12"},
     ))
     try:
-        page.goto(f"{base_url}/#download")
-        board = page.locator(".clipboard")
-        auto = board.get_by_role("button", name="自动")
-        mirror = board.get_by_role("button", name="Cloudflare 镜像")
-        github = board.get_by_role("button", name="GitHub 直连")
-        windows_link = board.get_by_role("link", name="下载安装包", exact=True)
-        mac_link = board.get_by_role("link", name="下载 Mac 测试版")
-        mac_help = board.get_by_role("link", name="首次打开说明")
-        github_path = "https://github.com/fishwinds/kindleComics/releases/download/v1.2.3/"
-        worker_path = "https://kindlecomics-downloads.fish1989612.workers.dev/r2/v1.2.3/"
-        expect(auto).to_have_attribute("aria-pressed", "true", timeout=30_000)
-        expect(windows_link).to_have_attribute("href", worker_path + windows)
-        expect(mac_link).to_have_attribute("href", github_path + macos)
-        expect(mac_help).to_have_attribute("href", "https://github.com/fishwinds/kindleComics/releases/tag/v1.2.3#macos-首次打开")
-        github.click()
-        expect(github).to_have_attribute("aria-pressed", "true")
-        expect(windows_link).to_have_attribute("href", github_path + windows)
-        mirror.click()
-        expect(mirror).to_have_attribute("aria-pressed", "true")
-        expect(windows_link).to_have_attribute("href", worker_path + windows)
-        expect(board.get_by_role("button", name="拿起记事板")).to_have_attribute("aria-pressed", "false")
-        for control in (auto, mirror, github, windows_link, mac_link, mac_help):
-            box = control.bounding_box()
-            assert box and 0 <= box["x"] <= width - box["width"], box
-            assert 0 <= box["y"] <= height - box["height"], box
-        print(f"{width}×{height} released download sources PASS", flush=True)
+        page.goto(f"{base}/#download", wait_until="domcontentloaded")
+        expect(page.locator("#desktop-source")).to_contain_text("v1.2.3", timeout=40_000)
+        expect(page.locator("#desktop-source")).not_to_contain_text("中转")
+        expect(page.locator("#desktop-source")).not_to_contain_text("v0.")
+        expect(page.locator(".mac-notes")).to_have_attribute("href", "https://github.com/fishwinds/kindleComics/releases/tag/v1.2.3#macos-首次打开")
+        for i, suffix in enumerate(("Windows-x64-Setup.exe", "macOS-arm64.zip")):
+            href = page.locator(".clipboard .package-link").nth(i).get_attribute("href")
+            assert href.endswith(f"/r2/v1.2.3/KindleComics-1.2.3-{suffix}"), href
+        print("New release and incomplete mirror PASS", flush=True)
     finally:
         page.close()
 
@@ -111,12 +147,13 @@ def check_released_downloads(browser, base_url, width, height):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:4178")
+    parser.add_argument("--local-preview", action="store_true", help="Vite dev on loopback, with candidate mirrors")
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="msedge", args=["--enable-unsafe-swiftshader"])
         try:
-            for width, height in ((1440, 900), (390, 844), (320, 568), (844, 390)):
-                check_download(browser, args.url.rstrip("/"), width, height)
-                check_released_downloads(browser, args.url.rstrip("/"), width, height)
+            for width, height, light in ((390, 844, "night"), (1440, 900, "day"), (320, 568, "day"), (844, 390, "night")):
+                check_download(browser, args.url.rstrip("/"), width, height, light, args.local_preview)
+            check_released_downloads(browser, args.url.rstrip("/"))
         finally:
             browser.close()

@@ -2,3 +2,4 @@ node_modules/
 dist/
 .local-art/
 public/music/*.mp3
+public/shelf-sample/

@@ -1,11 +1,11 @@
-import { createImageStatus } from './preview-images.js';
+import { createMediaStatus } from './preview-images.js';
 
 export function createFeatureDeck(cards, { navigation, screenshot }) {
   const frame = document.querySelector('#feature-deck-template').content.firstElementChild.cloneNode(true);
   const index = frame.querySelector('.feature-index');
   const card = frame.querySelector('.feature-card');
   const plate = frame.querySelector('.feature-image');
-  const trackImage = createImageStatus(plate);
+  const { trackImages } = createMediaStatus(plate);
   const heading = frame.querySelector('.feature-caption strong');
   const description = frame.querySelector('.feature-caption span');
   const zoom = frame.querySelector('.comparison-zoom');
@@ -36,9 +36,9 @@ export function createFeatureDeck(cards, { navigation, screenshot }) {
       image.alt = `${title} · ${screenshot}`;
       image.src = source;
       plate.append(image);
-      trackImage([image]);
+      trackImages([image]);
     } else {
-      trackImage();
+      trackImages([]);
     }
     plate.hidden = !source;
     if (animate && !reducedMotion.matches) {

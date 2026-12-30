@@ -1,4 +1,4 @@
-import overview from '../../website/assets/online-sources.webp';
+import overview from './assets/online-sources.webp';
 import { createFeatureDeck } from './feature-deck.js';
 import { previewAsset } from './preview-images.js';
 

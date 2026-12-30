@@ -8,49 +8,41 @@ import explainRight from './assets/mascot-explain-right.webp';
 
 const sources = [talkLeft, explainRight, talkCenter, joyRight, talkRight, explainLeft, explainCenter];
 
-export function createMascotCycle(initial, compact) {
-  const portraits = new Map();
+export function createMascotCycle(initial) {
+  let upcoming;
   let current = initial;
   let next = 0;
   let staged = null;
 
-  function prepare(index) {
-    if (portraits.has(index)) return portraits.get(index);
+  function preload() {
+    if (upcoming) return upcoming;
     const image = new Image(406, 368);
     image.alt = '';
     image.className = initial.className;
     image.fetchPriority = 'low';
-    image.src = sources[index];
-    const portrait = { image, ready: false, decoded: null };
-    portrait.decoded = image.decode().then(() => {
+    image.src = sources[next];
+    const portrait = { image, ready: false };
+    upcoming = portrait;
+    image.decode().then(() => {
       portrait.ready = true;
     }, () => {
-      portraits.delete(index);
+      upcoming = null;
     });
-    portraits.set(index, portrait);
     return portrait;
   }
 
-  async function preload() {
-    const count = compact ? 1 : sources.length;
-    const start = next;
-    for (let offset = 0; offset < count; offset++) {
-      const index = (start + offset) % sources.length;
-      await prepare(index).decoded;
-    }
-  }
-
   function stage() {
-    staged = prepare(next);
+    staged = preload();
   }
 
   function reveal() {
     if (!staged?.ready) return;
     current.replaceWith(staged.image);
     current = staged.image;
-    if (compact) portraits.delete(next);
+    upcoming = null;
     next = (next + 1) % sources.length;
     staged = null;
+    preload();
   }
 
   return { preload, stage, reveal };

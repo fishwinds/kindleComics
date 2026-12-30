@@ -4,14 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#edbd85">
+  <script>
+    // Pick the lighting before the loading desk paints or the 3D bundle arrives.
+    (() => {
+      const root = document.documentElement;
+      const theme = document.querySelector('meta[name="theme-color"]');
+      const preview = new URLSearchParams(location.search).get('light');
+      const automatic = preview !== 'day' && preview !== 'night';
+      let timer;
+      function syncLight() {
+        const now = new Date();
+        const hour = now.getHours();
+        const localLight = hour >= 19 || hour < 6 ? 'night' : 'day';
+        const light = automatic ? localLight : preview;
+        if (root.dataset.light !== light) {
+          root.dataset.light = light;
+          theme.content = light === 'night' ? '#1b1c32' : '#edbd85';
+          window.dispatchEvent(new Event('desklightchange'));
+        }
+        clearTimeout(timer);
+        if (automatic && !document.hidden) {
+          timer = setTimeout(syncLight, 60000 - now.getTime() % 60000);
+        }
+      }
+      syncLight();
+      document.addEventListener('visibilitychange', syncLight);
+      window.addEventListener('pageshow', syncLight);
+      window.addEventListener('focus', syncLight);
+    })();
+  </script>
   <meta name="description" content="用 KindleComics 整理、转换和翻译漫画。">
   <title>KindleComics · 漫画编辑桌</title>
-  <link rel="icon" href="../../website/assets/app-icon.webp">
+  <link rel="icon" href="./assets/app-icon.webp">
   <style>
     /* Paint the loading desk before any modules, images or stylesheets arrive. */
     html { background: #80573b; }
+    html[data-light="night"] { background: #1b1c32; }
+    [data-light="night"] #desk-loader {
+      background:
+        radial-gradient(ellipse at 43% 47%, #a55d2f59, transparent 66%),
+        repeating-linear-gradient(1deg, #fdd7ae08 0 1px, transparent 1px 7px),
+        #1b1c32;
+    }
     body { margin: 0; }
-    #desk[inert] { position: fixed; inset: 0; overflow: hidden; opacity: 0; }
+    #desk[aria-busy="true"][inert] { position: fixed; inset: 0; overflow: hidden; opacity: 0; }
     #desk-loader[hidden] { display: none; }
     #desk-loader {
       position: fixed;
@@ -151,6 +187,10 @@
       </section>
     </aside>
   </main>
+  <div class="cabinet-controls" hidden>
+    <button type="button" class="cabinet-return"><span aria-hidden="true">← </span>返回介绍</button>
+    <p class="cabinet-guide">点左上第一本《愚者之夜》，翻开试读。</p>
+  </div>
   <template id="detail-template">
     <article>
       <div class="detail-sheet">
@@ -219,8 +259,20 @@
         <button type="button" class="lift-board comparison-zoom" aria-label="放大视频卡" aria-pressed="false"><i class="magnifier" aria-hidden="true"></i></button>
       </div>
       <figcaption aria-live="polite"><strong></strong><span></span></figcaption>
-      <p class="shelf-video-error" role="status" hidden>视频加载失败，请重试。</p>
+      <button type="button" class="visit-cabinet">查看拟物书架 Demo <b aria-hidden="true">→</b></button>
     </figure>
+  </template>
+  <template id="upscale-detail-template">
+    <div class="detail-scale" role="group" aria-label="局部缩放">
+      <button type="button" data-scale-out aria-label="缩小局部">−</button>
+      <output aria-label="查看比例"></output>
+      <button type="button" data-scale-in aria-label="放大局部">+</button>
+      <button type="button" data-scale-fit>全图</button>
+    </div>
+    <div class="detail-map" role="group" aria-label="整页导览，点击或拖动定位，也可用方向键移动" tabindex="0">
+      <canvas aria-hidden="true"></canvas>
+      <span aria-hidden="true"></span>
+    </div>
   </template>
   <template id="comparison-template">
     <figure class="detail-frame comparison-frame">
@@ -271,17 +323,73 @@
             <i class="magnifier" aria-hidden="true"></i>
           </button>
         </header>
-        <div class="download-sources" hidden>
-          <strong class="download-version"></strong>
-          <div class="download-source-options" role="group" aria-label="下载源"></div>
+        <div class="download-sources">
+          <label for="desktop-source">桌面下载源</label>
+          <span class="source-picker"><select id="desktop-source" aria-label="桌面下载源"></select></span>
+          <button type="button" data-panel="speed" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6M6 10l1 1m5-6v2"/><circle cx="12" cy="14" r="1"/></svg>
+            测速
+          </button>
         </div>
         <ul class="download-platforms" aria-label="下载平台">
-          <li data-download-platform="windows"><strong>Windows</strong><span>测试及完善中，敬请期待... ...</span><div class="download-links"></div></li>
-          <li data-download-platform="macos"><strong>macOS</strong><span>测试及完善中，敬请期待... ...</span><div class="download-links"></div></li>
-          <li><strong>Docker</strong><span>测试及完善中，敬请期待... ...</span></li>
+          <li data-download-platform="windows">
+            <svg class="platform-icon" viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" stroke="none" d="m3 7 14-2v13H3zm17-2.5L37 2v16H20zM3 21h14v13L3 32zm17 0h17v16l-17-2.5z"/></svg>
+            <div><strong>Windows</strong> <b class="version"></b><div class="package-info">x64 · EXE 安装包</div></div>
+            <a class="package-link" target="_blank" rel="noopener noreferrer">下载</a>
+          </li>
+          <li data-download-platform="macos">
+            <svg class="platform-icon" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="4" width="34" height="32" rx="5"/><path d="M22 4q-6 10-6 17h6l2 15M11 13v4m18-4v4M10 24q9 8 20 0"/></svg>
+            <div><strong>macOS</strong> <b class="version"></b>
+              <div class="package-info">Apple 芯片 · ZIP <button type="button" data-panel="mac" aria-haspopup="dialog">首次打开</button></div>
+            </div>
+            <a class="package-link" target="_blank" rel="noopener noreferrer">下载</a>
+          </li>
+          <li data-download-platform="docker">
+            <svg class="platform-icon" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 21h28l5-3-2 7q-5 9-18 9Q5 34 3 21ZM6 21v-7h22v7M13 21V7h8v14M9 26h1m22-10q-2-5 1-8 5 5 2 9"/></svg>
+            <div><strong>Docker</strong> <b class="version">v0.2.0</b>
+              <div class="package-info">NAS · 可选 AI <button type="button" data-panel="docker" aria-haspopup="dialog">部署说明</button></div>
+            </div>
+            <span class="source-picker"><select id="docker-source" aria-label="Docker 下载源"></select></span>
+            <a class="package-link" download rel="noopener noreferrer">部署包</a>
+          </li>
         </ul>
       </div>
     </section>
   </template>
+  <dialog id="download-dialog" aria-labelledby="panel-title">
+    <header>
+      <h2 id="panel-title"></h2>
+      <form method="dialog"><button aria-label="关闭" autofocus>×</button></form>
+    </header>
+    <section data-content="speed" hidden>
+      <div class="probe-switch" role="group" aria-label="测速范围">
+        <button type="button" value="packages" aria-pressed="true">下载源</button>
+        <button type="button" value="sites" aria-pressed="false">官网站点</button>
+      </div>
+      <p class="probe-hint"></p>
+      <ul class="probe-results" aria-live="polite"></ul>
+      <p class="probe-note"></p>
+      <button type="button" class="retest">重新测速</button>
+    </section>
+    <section data-content="mac" hidden>
+      <p>适用于 Apple 芯片的 Mac。解压 ZIP，将 KindleComics 拖到「应用程序」文件夹。升级前请先备份书库。</p>
+      <div class="mac-candidate" hidden>
+        <p>候选版使用临时签名，未经 Apple 公证。若系统拦截，请先核对压缩包的 SHA-256，确认来源与校验值无误后再到「系统设置 → 隐私与安全性」选择「仍要打开」。</p>
+        <code></code>
+      </div>
+      <a class="mac-notes" target="_blank" rel="noopener noreferrer">查看此版本的安装说明 ↗</a>
+    </section>
+    <section data-content="docker" hidden>
+      <p>适用于 Linux x86-64 NAS 和 Docker Compose V2。将部署包解压到固定目录，在该目录打开终端，任选一种模式。</p>
+      <h3>仅书库</h3><code>sh deploy.sh main</code>
+      <h3>书库 + AI 运算容器</h3><code>sh deploy.sh ai</code>
+      <p>双容器使用 CPU 运算，模型在系统设置中按需下载。启动后在局域网访问 http://NAS地址:4987，保管好自动生成的 .env 文件。</p>
+      <nav>
+        <a href="https://github.com/fishwinds/kindleComics/tree/main/docker/0.2.0" target="_blank" rel="noopener noreferrer">完整说明 ↗</a>
+        <a href="https://hub.docker.com/r/fishwinds/kindlecomics/tags?name=0.2.0" target="_blank" rel="noopener noreferrer">书库镜像 ↗</a>
+        <a href="https://hub.docker.com/r/fishwinds/kindlecomics-ai/tags?name=0.2.0" target="_blank" rel="noopener noreferrer">AI 镜像 ↗</a>
+      </nav>
+    </section>
+  </dialog>
 </body>
 </html>

@@ -4,10 +4,10 @@ import {
   Path, PlaneGeometry, RingGeometry, Shape, SRGBColorSpace, TextureLoader, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import latteSurface from './assets/latte-surface.webp';
-import coast from '../../website/assets/coast.jpg';
-import bridge from '../../website/assets/bridge.jpg';
-import wave from '../../website/assets/wave.jpg';
-import mountain from '../../website/assets/mountain.jpg';
+import coast from './assets/coast.jpg';
+import bridge from './assets/bridge.jpg';
+import wave from './assets/wave.jpg';
+import mountain from './assets/mountain.jpg';
 
 const deskPrints = import.meta.glob('./.local-art/{nausicaa,draft-64,draft-65}.webp', {
   eager: true, query: '?url', import: 'default',

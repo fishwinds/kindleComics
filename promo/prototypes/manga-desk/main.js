@@ -1,6 +1,9 @@
-import { Frustum, MathUtils, Matrix4, PerspectiveCamera, Scene, Sphere, Vector2, Vector3 } from 'three';
+import {cabinetSite, cabinetShot, shelfFov, frontHeight} from './cabinet-room.js';
+import { deskPoint, deskRightEdge, elevation, explorationView } from './desk-geometry.js';
+import {createCabinetPortal,preloadShelfFinishes} from './cabinet-portal.js';
+import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, Scene, Sphere, Vector2, Vector3 } from 'three';
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
-import batchExport from '../../website/assets/batch-export.webp';
+import batchExport from './assets/batch-export.webp';
 import { createSupport } from '../../../frontend/src/support/support.js';
 import supportStyles from '../../../frontend/src/support/support.css?inline';
 import { paintComic } from './comic.js';
@@ -12,8 +15,8 @@ import { createUpscaleComparison } from './upscale-comparison.js';
 import { createEditorDeck, createTranslationComparison } from './translation-demo.js';
 import { createShelfVideos } from './shelf-videos.js';
 import { createSourcesDemo } from './sources-demo.js';
-import { createImageStatus, mobileDesk, previewAsset } from './preview-images.js';
-import { createWindowLight } from './lighting.js';
+import { createMediaStatus, mobileDesk, previewAsset } from './preview-images.js';
+import { createDeskLighting } from './lighting.js';
 import { bindMusicPlayer } from './music-player.js';
 import { buildWorld, coffeeForeground, dressStation } from './props.js';
 import deskStyles from './style.css?inline';
@@ -58,7 +61,7 @@ const features = {
   upscale: {
     tag: 'AI 高清化',
     title: '把模糊的线条放清楚',
-    description: '左右拖动分界线，对照同一处的线条、网点和文字。导出到 Kindle 时也能开启 AI 高清化。',
+    description: '拖动竖条看对比，滚轮或双指缩放。拖动画面或小图换位置。',
     tint: '#f9d397',
     link: ['查看下载状态', '#download'],
     position: [2710, 1560],
@@ -84,19 +87,18 @@ const template = document.querySelector('#detail-template');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const compact = mobileDesk.matches;
 desk.classList.toggle('touch-desk', compact);
-const mascots = createMascotCycle(initialMascot, compact);
+const mascots = createMascotCycle(initialMascot);
 const scene = new Scene();
 const paperScene = new Scene();
-const webgl = buildWorld(scene, desk, compact);
+const lighting = createDeskLighting(document.querySelector('#lighting'), compact);
+const webgl = buildWorld(scene, desk, compact, lighting);
 const worldCanvas = webgl?.renderer.domElement;
 const makePaperCard = webgl ? createPaperStock() : null;
-const windowLight = createWindowLight(document.querySelector('#lighting'));
 const css = new CSS3DRenderer();
 css.domElement.className = 'scene';
 desk.append(css.domElement);
 
 const camera = new PerspectiveCamera(19, 1, 10, 16000);
-const elevation = MathUtils.degToRad(42);
 const deskHeightFactor = Math.sin(elevation);
 const deskDepthFactor = Math.cos(elevation);
 const center = new Vector2();
@@ -105,16 +107,22 @@ const projectedFaces = [];
 const paperFrustum = new Frustum();
 const viewProjection = new Matrix4();
 const paperBounds = new Sphere();
+const faceBounds = new Box3();
+const dragMin = new Vector2();
+const dragMax = new Vector2();
 const recordCenter = new Vector3();
 const recordEdge = new Vector3();
+const turntableArea = new Box3();
 const turntableBoundsLocal = [
   [-280, -210, 0], [280, -210, 0], [280, 210, 0], [-280, 210, 0],
   [-280, -210, 460], [280, -210, 460], [280, 210, 460], [-280, 210, 460],
 ];
 const turntableBounds = turntableBoundsLocal.map(([x, y, z]) => new Vector3(x, y, z));
+const turntableLocalBox = new Box3().setFromPoints(turntableBounds);
 const clipToScreen = new Matrix4();
 const faceOrigin = new Matrix4();
 const faceProjection = new Matrix4();
+let cabinetAngle = 0;
 let focusStation = 'desk';
 let animation = 0;
 let exploring = false;
@@ -128,6 +136,7 @@ let layoutPixelRatio = 0;
 let returnLink;
 let cameraDistance = 0;
 let viewHeight = 0;
+let dragHeight = 0;
 let paperLayoutDirty = true;
 let introFrame = 0;
 let introStarted = 0;
@@ -158,7 +167,7 @@ function place(station, element, desktop, portrait, { interactive = true, projec
     element.classList.add('paper-surface');
     scene.add(physical.group);
   }
-  const piece = { station, object, desktop, portrait, interactive, physical };
+  const piece = { station, object, desktop, portrait, interactive, physical, projected };
   station.objects.push(piece);
   if (projected) {
     projectedFaces.push(piece);
@@ -254,9 +263,10 @@ function fillDetails(name, feature) {
     return;
   }
   if (name === 'shelves') {
-    const player = createShelfVideos();
+    const player = createShelfVideos(selected => portal.anticipate(selected));
+    player.frame.querySelector('.visit-cabinet').addEventListener('click', () => goTo('#shelves/demo'));
     station.prepare = player.prepare;
-    station.leave = player.pause;
+    station.leave = () => { player.pause(); if (readRoute()!=='cabinet') portal.anticipate(false); };
     const piece = place(station, player.frame, [195, 8, -2.3], [0, -137, -1.5], { projected: true });
     bindLift(piece, player.zoom, '放大视频卡', '放下视频卡', true);
     return;
@@ -283,7 +293,7 @@ function fillKindleWorkflow(station, frame) {
   frame.className = 'kindle-export-shot';
   frame.querySelector('.detail-zoom').replaceWith(image);
   board.append(frame);
-  const trackImage = createImageStatus(frame);
+  const { trackImages } = createMediaStatus(frame);
   const piece = place(station, board, [206, 4, -1.4], [0, -125, -.7], { projected: true });
   bindLift(piece, zoom, '放大转换流程图', '放下转换流程图', true);
 
@@ -309,7 +319,7 @@ function fillKindleWorkflow(station, frame) {
       heading.textContent = title;
       image.alt = title + ' · 应用截图';
       image.src = url;
-      trackImage([image]);
+      trackImages([image]);
       caption.textContent = summary;
     } else {
       heading.textContent = '漫画转换流程';
@@ -373,7 +383,7 @@ const home = makeStation('desk', [0, 0]);
 const turntable = home.props?.turntable;
 bindMusicPlayer(document.querySelector('#music-player'), turntableTrigger, (state) => {
   turntable?.setState(state);
-  if (focusStation === 'desk') scheduleRedraw();
+  if (turntable && cameraDistance && paperFrustum.intersectsBox(turntableArea)) scheduleRedraw();
 });
 place(home, document.querySelector('.brand'), [-422, 308, 4], [-50, 274, 3], { interactive: false });
 place(home, document.querySelector('.cover'), [-310, -1, 3.2], [0, 136, 2.5]);
@@ -405,6 +415,11 @@ const supportMenu = place(donate, menu, [326, -15, -3], [0, -249, -1.5]);
 supportLetter.lift.hideWhileRaised = supportMenu;
 document.body.append(payment);
 
+const portal = createCabinetPortal(scene, camera, webgl, goTo, scheduleRedraw);
+const cabinet = makeStation('cabinet', [cabinetSite.x, cabinetSite.y]);
+cabinet.prepare = portal.prepare;
+cabinet.leave = portal.leave;
+
 const download = makeStation('download', [3150, 110], [2870, 110]);
 const board = document.querySelector('#download-template').content.firstElementChild.cloneNode(true);
 const liftButton = board.querySelector('.lift-board');
@@ -412,7 +427,7 @@ download.heading = board.querySelector('h2');
 download.prepare = bindDesktopDownloads(board);
 const clipboard = place(download, board, [0, 15, -2], [0, 16, -1.5]);
 bindLift(clipboard, liftButton, '拿起记事板', '放下记事板');
-const foreground = webgl && coffeeForeground(desk, webgl.renderer, download.props.foregroundCup, clipboard.physical, compact);
+const foreground = webgl && coffeeForeground(desk, webgl.renderer, download.props.foregroundCup, clipboard.physical, compact, lighting);
 
 for (const piece of home.objects) {
   const badge = piece.object.element.querySelector('.card-arrow');
@@ -432,6 +447,8 @@ function resize(render = true) {
     cancelAnimationFrame(animation);
     animation = 0;
     setActiveStation(focusStation);
+    if (focusStation === 'cabinet') { cabinetAngle = 1; desk.inert = true; portal.show(); }
+    else cabinetAngle = 0;
   }
   layoutWidth = width;
   layoutHeight = height;
@@ -452,20 +469,22 @@ function resize(render = true) {
     0, 0, 1, 0,
     0, 0, 0, 1,
   );
-  windowLight.resize(width, height, portrait);
+  lighting.resize(width, height, portrait);
+  portal.resize(width, height);
   turntableTrigger.classList.toggle('is-wide', compact);
 
-  // Start from the composition in the viewfinder and place each object along
-  // the camera ray where it meets the desk. Keep the cards on the same plane.
-  function deskPosition(x, y) {
-    const depth = y / (deskHeightFactor - y * deskDepthFactor / cameraDistance);
-    const perspective = 1 + depth * deskDepthFactor / cameraDistance;
-    return { x: x * perspective, y: depth, perspective };
-  }
+  const deskPosition = (x, y) => deskPoint(x, y, cameraDistance);
 
+  dragMin.set(Infinity, Infinity);
+  dragMax.set(-Infinity, -Infinity);
   for (const station of stations.values()) {
     const [x, y] = portrait ? station.portrait : station.desktop;
     station.center.set(x, y);
+    // The standing cabinet has its own camera path, outside the tabletop.
+    if (station !== cabinet) {
+      dragMin.min(station.center);
+      dragMax.max(station.center);
+    }
     station.props?.arrange(portrait, deskPosition);
     for (const piece of station.objects) {
       const { object, desktop, portrait: mobile, physical } = piece;
@@ -480,6 +499,21 @@ function resize(render = true) {
       piece.restScale = object.scale.clone();
       syncPaper(piece);
     }
+  }
+  const bounds = explorationView(viewHeight, camera.aspect, cameraDistance);
+  dragHeight = bounds.height;
+  // On a narrow screen keep part of the outermost card in reach at its edge.
+  const sideMargin = Math.min(550, dragHeight * camera.aspect / 2);
+  dragMin.set(Math.max(dragMin.x - sideMargin, -bounds.xLimit), Math.max(dragMin.y - 650, bounds.minY));
+  dragMax.set(Math.min(dragMax.x + sideMargin, bounds.xLimit), Math.min(dragMax.y + 650, bounds.maxY));
+  if (exploring) center.clamp(dragMin, dragMax);
+  foreground?.updateBounds();
+  if (turntable) {
+    turntable.model.updateWorldMatrix(true, false);
+    turntableArea.copy(turntableLocalBox).applyMatrix4(turntable.model.matrixWorld);
+    // Include the open lid and its shadow under either desk light.
+    const reach = 2 * turntableArea.max.z;
+    turntableArea.expandByVector(new Vector3(reach, reach, 0));
   }
   if (liftedPiece) {
     measureLift(liftedPiece);
@@ -504,19 +538,35 @@ function scheduleResize() {
   });
 }
 
-function aimCamera(at, distance) {
-  camera.position.set(at.x, at.y - distance * deskDepthFactor, distance * deskHeightFactor);
-  camera.lookAt(at.x, at.y, 0);
+function aimCamera(at, distance, turn = 0) {
+  // Turn while the lens is still looking down at the desk. Reach the aisle facing
+  // the shelves, then lift the gaze and advance along the normal to the cabinet.
+  const align = MathUtils.smoothstep(turn, .06, .48);
+  const yaw = Math.PI / 2 * align;
+  const pitch = elevation * (1 - MathUtils.smoothstep(turn, .44, .79));
+  const deskFov = MathUtils.radToDeg(2*Math.atan((exploring ? dragHeight : viewHeight)/(2*cameraDistance)));
+  const fov = MathUtils.lerp(deskFov, shelfFov, MathUtils.smoothstep(turn, .65, 1));
+  if (camera.fov !== fov) { camera.fov=fov; camera.updateProjectionMatrix(); }
+  const shot = cabinetShot(portal.width, camera.aspect);
+  const x = at.x - shot.distance * turn;
+  const y = at.y + MathUtils.lerp(-Math.cos(elevation)*distance, 0, align);
+  const deskEye = MathUtils.lerp(distance*Math.sin(elevation), 145, MathUtils.smoothstep(turn,.10,.61));
+  const z = MathUtils.lerp(deskEye, frontHeight, MathUtils.smoothstep(x,deskRightEdge,deskRightEdge+600)*turn);
+  camera.up.set(0,0,1);
+  camera.position.set(x,y,z);
+  camera.lookAt(x + Math.sin(yaw)*Math.cos(pitch), y + Math.cos(yaw)*Math.cos(pitch), z - Math.sin(pitch));
   camera.updateMatrixWorld();
 }
 
 function setExploration(active) {
+  if (active && (focusStation === 'cabinet' || cabinetAngle > 0)) return;
   if (active && animation) {
     cancelAnimationFrame(animation);
     animation = 0;
     setActiveStation(focusStation);
   }
   exploring = active;
+  if (active) center.clamp(dragMin, dragMax);
   explorationPointer = null;
   desk.classList.toggle('exploring', active);
   updateExplorationToggle(active);
@@ -557,8 +607,7 @@ function scheduleRedraw() {
 }
 
 function placeTurntableTrigger() {
-  turntableTrigger.hidden = !__TURNTABLE_AUDIO_AVAILABLE__ || !turntable || worldCanvas.hidden
-    || (focusStation !== 'desk' && !exploring) || Boolean(animation);
+  turntableTrigger.hidden = !turntable || worldCanvas.hidden || (focusStation !== 'desk' && !exploring) || Boolean(animation);
   if (turntableTrigger.hidden) return;
   if (compact) {
     const model = turntable.model;
@@ -614,9 +663,9 @@ function placeTurntableTrigger() {
 }
 
 function cullPaper(active) {
-  paperFrustum.setFromProjectionMatrix(viewProjection);
   for (const station of stations.values()) {
-    for (const { object, dimensions } of station.objects) {
+    for (const { object, dimensions, projected } of station.objects) {
+      if (projected) continue;
       let visibility = '';
       if (station !== active && dimensions) {
         paperBounds.center.copy(object.position);
@@ -628,11 +677,28 @@ function cullPaper(active) {
   }
 }
 
-function projectFace({ object, dimensions }) {
+function projectFace(piece) {
+  const { object, dimensions, station } = piece;
   // Use the same projection as the backing mesh and the window light.
   // A single matrix avoids flattening the nested CSS 3D transforms in WebKit.
-  if (!dimensions) return;
+  if (!dimensions || !object.visible) return;
   object.updateMatrixWorld();
+  // Include a little margin for the card edges and shadows. Use the current pose,
+  // so raised cards, landscape spreads and portrait layouts share the same test.
+  faceBounds.max.set(dimensions.x / 2 + 12, dimensions.y / 2 + 12, 4);
+  faceBounds.min.copy(faceBounds.max).negate();
+  faceBounds.applyMatrix4(object.matrixWorld);
+  const inView = paperFrustum.intersectsBox(faceBounds);
+  if (piece.inView !== inView) {
+    piece.inView = inView;
+    object.element.classList.toggle('offscreen', !inView);
+    if (exploring && !inView) station.leave?.();
+  }
+  if (!inView) return;
+  if (exploring && !piece.explored) {
+    station.prepare?.();
+    piece.explored = true;
+  }
   faceOrigin.makeScale(1, -1, 1).setPosition(-dimensions.x / 2, dimensions.y / 2, 0);
   const matrix = faceProjection.multiplyMatrices(clipToScreen, viewProjection)
     .multiply(object.matrixWorld).multiply(faceOrigin);
@@ -647,8 +713,10 @@ function projectFace({ object, dimensions }) {
 }
 
 function draw(lift = 0, elapsed = null) {
+  if (focusStation === 'cabinet' && location.hash === '#shelves/demo/read' && !animation) return;
   if (elapsed !== null) poseFallingCards(elapsed);
-  aimCamera(center, cameraDistance * (1 + lift));
+  aimCamera(center, cameraDistance * (1 + lift), cabinetAngle);
+  portal.nearby(center.x > 5650 || focusStation === 'cabinet');
   const active = stations.get(focusStation);
   if (active !== home) pointArrow(backArrow, null, active, home);
   css.render(paperScene, camera);
@@ -666,18 +734,18 @@ function draw(lift = 0, elapsed = null) {
     paperLayoutDirty = false;
   }
   viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  paperFrustum.setFromProjectionMatrix(viewProjection);
+  portal.project(clipToScreen,viewProjection,cabinetAngle,camera.position);
   if (compact) cullPaper(active);
-  for (const piece of projectedFaces) {
-    if (piece.object.visible && piece.object.element.style.visibility !== 'hidden') projectFace(piece);
-  }
+  for (const piece of projectedFaces) projectFace(piece);
   if (worldCanvas && !worldCanvas.hidden) {
     const playing = turntable?.update(performance.now());
-    webgl.draw(camera, center, Boolean(animation || playing || explorationPointer?.moved), Boolean(explorationPointer?.moved));
-    foreground.draw(camera, center);
-    if (playing && focusStation === 'desk') scheduleRedraw();
+    webgl.draw(camera, center, Boolean(animation || playing || explorationPointer?.moved), Boolean(explorationPointer?.moved || (animation && (cabinetAngle > 0 || focusStation === 'cabinet'))), center.x > 6250 ? portal.rig : null);
+    foreground.draw(camera, center, paperFrustum);
+    if (playing && paperFrustum.intersectsBox(turntableArea)) scheduleRedraw();
   }
   placeTurntableTrigger();
-  windowLight.render(camera, liftProgress > 0 ? liftedPiece : null);
+  lighting.render(camera, liftProgress > 0 ? liftedPiece : null, cabinetAngle);
 }
 
 function poseFallingCards(elapsed) {
@@ -701,7 +769,7 @@ function bindLift(piece, button, label, returnLabel, centerShot = false) {
   element.classList.add('liftable');
   button.addEventListener('click', () => setLift(piece, button.getAttribute('aria-pressed') !== 'true'));
   element.addEventListener('click', (event) => {
-    if (event.target.closest('a, button, input, video')) return;
+    if (event.target.closest('a, button, input, video, select, label, option')) return;
     if (button.getAttribute('aria-pressed') === 'true') return;
     setLift(piece, true);
     button.focus({ preventScroll: true });
@@ -809,6 +877,8 @@ function navigate(name, immediate = false) {
   const previous = focusStation;
   const station = stations.get(name);
   const start = center.clone();
+  const initialAngle = cabinetAngle;
+  const finalAngle = Number(station === cabinet);
   if (!immediate && name === previous && center.distanceToSquared(station.center) < 1) return;
   if (exploring) setExploration(false);
   if (introFrame) {
@@ -820,13 +890,23 @@ function navigate(name, immediate = false) {
   cancelAnimationFrame(animation);
   if (liftedPiece) setLift(liftedPiece, false, immediate);
   setActiveStation(immediate || reducedMotion.matches ? name : null);
-  back.hidden = name === 'desk';
+  back.hidden = name === 'desk' || name === 'cabinet' || previous === 'cabinet';
+  desk.classList.toggle('visiting-cabinet',name === 'cabinet');
+  desk.classList.remove('cabinet-loading');
 
   function arrive() {
     animation = 0;
+    cabinetAngle = finalAngle;
     center.copy(station.center);
+    back.hidden = name === 'desk' || name === 'cabinet';
     setActiveStation(name);
     draw();
+    if (station === cabinet) { desk.inert = true; portal.show(); return; }
+    portal.dispose();
+    if (previous === 'cabinet' && name === 'shelves') {
+      document.querySelector('.visit-cabinet').focus({preventScroll:true});
+      return;
+    }
     if (immediate) return;
     if (name === 'desk') returnLink?.focus({ preventScroll: true });
     else station.heading.focus({ preventScroll: true });
@@ -837,28 +917,47 @@ function navigate(name, immediate = false) {
     return;
   }
   const started = performance.now();
-  const duration = compact ? 550 : 850;
+  const waitUntil = started + 3600;
+  const cabinetMove = station === cabinet || previous === 'cabinet';
+  const duration = cabinetMove ? (compact ? 1250 : 1450) : compact ? 550 : 850;
+  let previousFrame, travel = 0;
   function move(now) {
-    const time = Math.min((now - started) / duration, 1);
+    // Hold the introductory card during a cold load instead of braking halfway through the shot.
+    if (station === cabinet && !portal.painted && now < waitUntil) {
+      desk.classList.add('cabinet-loading');
+      animation=requestAnimationFrame(move);
+      return;
+    }
+    desk.classList.remove('cabinet-loading');
+    // Start on the first drawable frame. A cold texture upload or a tab switch
+    // can delay a callback; avoid skipping the whole turn when it resumes.
+    if (cabinetMove && previousFrame !== undefined) travel += Math.min(now - previousFrame, 64);
+    previousFrame = now;
+    const time = Math.min((cabinetMove ? travel : now - started) / duration, 1);
     const eased = time * time * (3 - 2 * time);
     if (time === 1) {
       arrive();
       return;
     }
     center.lerpVectors(start, station.center, eased);
-    draw(Math.sin(time * Math.PI) * .105);
+    cabinetAngle = MathUtils.lerp(initialAngle, finalAngle, eased);
+    draw(cabinetMove ? 0 : Math.sin(time * Math.PI) * .105);
     animation = requestAnimationFrame(move);
   }
   animation = requestAnimationFrame(move);
 }
 
 function readRoute() {
+  if (/^#shelves\/demo(?:\/read)?$/.test(location.hash)) return 'cabinet';
   const [name] = location.hash.slice(1).split('/');
   return stations.has(name) ? name : 'desk';
 }
 
+let lastHash;
 function syncRoute(immediate = false) {
+  lastHash = location.hash;
   const route = readRoute();
+  if (focusStation === 'cabinet' && route !== focusStation) desk.inert = false;
   if (route !== focusStation) stations.get(focusStation).leave?.();
   if (!immediate && route === 'desk' && focusStation !== 'desk') {
     mascots.reveal();
@@ -869,17 +968,27 @@ function syncRoute(immediate = false) {
 }
 
 function goTo(hash) {
-  if (location.hash !== hash) history.pushState(null, '', hash);
+  if (location.hash !== hash) {
+    const returning = (location.hash === '#shelves/demo/read' && hash === '#shelves/demo') ||
+      (location.hash === '#shelves/demo' && hash === '#shelves');
+    if (returning && history.state?.deskFrom === hash) { history.back(); return; }
+    const state = {deskFrom: location.hash};
+    if (returning) history.replaceState(state, '', hash);
+    else history.pushState(state, '', hash);
+  }
   syncRoute();
 }
 
+// Consume the click generated at the end of a drag before a card can lift.
 desk.addEventListener('click', (event) => {
   if (suppressExplorationClick) {
     event.preventDefault();
     event.stopPropagation();
     suppressExplorationClick = false;
-    return;
   }
+}, true);
+
+desk.addEventListener('click', (event) => {
   if (liftedPiece && !liftedPiece.object.element.contains(event.target) && !back.contains(event.target)) {
     event.preventDefault();
     closeLift();
@@ -922,15 +1031,10 @@ window.addEventListener('pointermove', (event) => {
   explorationPointer.moved = true;
   explorationPointer.lastX = event.clientX;
   explorationPointer.lastY = event.clientY;
-  const stationsInRange = [...stations.values()];
-  const minX = Math.min(...stationsInRange.map((station) => station.center.x)) - 550;
-  const maxX = Math.max(...stationsInRange.map((station) => station.center.x)) + 550;
-  const minY = Math.min(...stationsInRange.map((station) => station.center.y)) - 650;
-  const maxY = Math.max(...stationsInRange.map((station) => station.center.y)) + 650;
-  const worldPerPixel = viewHeight / layoutHeight;
-  center.x = MathUtils.clamp(center.x - deltaX * worldPerPixel, minX, maxX);
-  center.y = MathUtils.clamp(center.y + deltaY * worldPerPixel, minY, maxY);
-  draw();
+  const worldPerPixel = dragHeight / layoutHeight;
+  center.x = MathUtils.clamp(center.x - deltaX * worldPerPixel, dragMin.x, dragMax.x);
+  center.y = MathUtils.clamp(center.y + deltaY * worldPerPixel, dragMin.y, dragMax.y);
+  scheduleRedraw();
   event.preventDefault();
 }, { passive: false });
 
@@ -939,7 +1043,7 @@ function finishExplorationPointer(event) {
   const moved = explorationPointer.moved;
   explorationPointer = null;
   if (moved) {
-    draw();
+    scheduleRedraw();
     suppressExplorationClick = true;
     setTimeout(() => { suppressExplorationClick = false; }, 0);
   }
@@ -949,26 +1053,29 @@ window.addEventListener('pointerup', finishExplorationPointer);
 window.addEventListener('pointercancel', finishExplorationPointer);
 
 function followHistory() {
-  if (!desk.inert && readRoute() !== focusStation) syncRoute();
+  if (desk.getAttribute('aria-busy') !== 'true' && location.hash !== lastHash) syncRoute();
 }
 
 window.addEventListener('popstate', followHistory);
 window.addEventListener('hashchange', followHistory);
 new ResizeObserver(scheduleResize).observe(desk);
 window.addEventListener('resize', scheduleResize);
+window.addEventListener('desklightchange', scheduleRedraw);
 worldCanvas?.addEventListener('webglcontextlost', () => {
   worldCanvas.hidden = true;
+  portal.sync();
   turntableTrigger.hidden = true;
   desk.classList.replace('rendered-paper', 'desk-fallback');
 });
 reducedMotion.addEventListener('change', scheduleRedraw);
 worldCanvas?.addEventListener('webglcontextrestored', () => {
   worldCanvas.hidden = false;
+  portal.sync();
   desk.classList.replace('desk-fallback', 'rendered-paper');
   scheduleRedraw();
 });
 window.addEventListener('keydown', (event) => {
-  if (desk.inert || payment.open || document.fullscreenElement || event.key !== 'Escape') return;
+  if (desk.inert || document.querySelector('dialog[open]') || payment.open || document.fullscreenElement || event.key !== 'Escape') return;
   if (exploring) {
     finishExploration();
   } else if (liftedPiece) {
@@ -995,10 +1102,11 @@ async function openDesk() {
   }
   syncRoute(true);
   if (focusStation === 'desk' && !reducedMotion.matches) startIntro();
-  desk.inert = false;
+  desk.inert = focusStation === 'cabinet';
   desk.setAttribute('aria-busy', 'false');
   document.querySelector('#desk-loader').hidden = true;
   setTimeout(mascots.preload, introFrame ? dropDuration : 0);
+  if (focusStation === 'desk') setTimeout(preloadShelfFinishes, introFrame ? dropDuration + 150 : 150);
 }
 
 openDesk();

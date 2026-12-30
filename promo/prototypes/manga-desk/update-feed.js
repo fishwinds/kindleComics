@@ -10,7 +10,11 @@ export async function updateFeed(url, method) {
   }
   let target;
   let contentType;
-  if (url.pathname === route + 'windows.json') {
+  if (url.pathname === route + 'desktop.json') {
+    // CNB's signed pointer is readable server-side even without browser CORS.
+    target = 'https://cnb.cool/fishwinds1/kindleComics/-/releases/download/updates-stable/desktop.json';
+    contentType = 'application/json';
+  } else if (url.pathname === route + 'windows.json') {
     target = latestRelease;
     contentType = 'application/json';
   } else if (url.pathname === route + 'appcast-macos.xml') {

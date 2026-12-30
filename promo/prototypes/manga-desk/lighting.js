@@ -1,8 +1,10 @@
-import { Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight, PointLight, SpotLight, Vector3 } from 'three';
 
-export const windowSun = new Vector3(-790, 1680, 1380);
+import {lampPower} from './room-light.js';
 
-export function createWindowLight(parent) {
+const windowSun = new Vector3(-790, 1680, 1380);
+
+export function createDeskLighting(parent, compact) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   parent.append(canvas);
@@ -12,13 +14,89 @@ export function createWindowLight(parent) {
   const sunDirection = windowSun.clone().normalize();
   let narrow, width, height;
 
+  function isNight() {
+    return document.documentElement.dataset.light === 'night';
+  }
+
+  // Use the same light positions for the desk and the cup drawn above the HTML clipboard.
+  function attach(scene, shadowSize) {
+    const daylight = new Group();
+    const sunlight = new DirectionalLight(0xffe3ae, 2.05);
+    Object.assign(sunlight.shadow.camera, compact
+      ? { left: -950, right: 950, top: 1250, bottom: -1250, near: 100, far: 4200 }
+      : { left: -1560, right: 1560, top: 1560, bottom: -1560, near: .5, far: 4700 });
+    const sky = new HemisphereLight(0xfff4e3, 0x936a86, 1.65);
+    daylight.add(sunlight, sunlight.target, sky);
+
+    const night = new Group();
+    // A broad reading light. The soft cone controls falloff across the cards.
+    const lamp = new SpotLight(0xffc18a, 2.12, 0, .63, .69, 0);
+    Object.assign(lamp.shadow.camera, { near: 150, far: 3200 });
+    const moon = new DirectionalLight(0x739eff, .58);
+    const room = new HemisphereLight(0x6b84dc, 0x806499, .5);
+    room.position.set(0, 0, 1);
+    const practical=new PointLight(0xffce9f,0,0,2);
+    night.add(lamp,lamp.target,moon,room,practical);
+    scene.add(daylight, night);
+
+    // Only the active group's key light renders a shadow map.
+    for (const light of [sunlight, lamp]) {
+      light.castShadow = true;
+      light.shadow.mapSize.set(shadowSize, shadowSize);
+      light.shadow.radius = compact ? 2.2 : 3.6;
+      light.shadow.bias = compact ? -.00008 : -.00014;
+      light.shadow.normalBias = compact ? .85 : 1.4;
+      light.shadow.camera.updateProjectionMatrix();
+    }
+
+    return (center, rig) => {
+      const mix = rig ? Math.max(0, Math.min(1,(center.x-6250)/2300)) : 0;
+      night.visible = isNight();
+      daylight.visible = !night.visible;
+      if (daylight.visible) {
+        sunlight.intensity=2.05-.80*mix;
+        sky.intensity=1.65+.50*mix;
+        sunlight.shadow.radius=(compact?2.2:3.6)+mix*(compact?3:6);
+        sunlight.target.position.set(center.x, center.y, 0);
+        sunlight.position.copy(sunlight.target.position).add(windowSun);
+        sky.position.set(0,1-mix,mix);
+        if (mix) {
+          sunlight.target.position.lerp(rig.target,mix);
+          sunlight.position.lerp(point.copy(rig.target).add(rig.sun),mix);
+        }
+        return;
+      }
+      // Keep a cool glint on the record rim in both camera compositions.
+      moon.position.set(narrow ? .11 : .3, .83, .52);
+      lamp.angle = narrow ? .52 : .63;
+      lamp.position.set(center.x - (narrow ? 225 : 410), center.y + 230, 1120);
+      lamp.target.position.set(center.x - (narrow ? 10 : 65), center.y + 35, 0);
+      room.color.setHex(mix ? 0xc5cee1 : 0x6b84dc);
+      room.groundColor.setHex(mix ? 0x9e8c80 : 0x806499);
+      room.intensity = .5 + mix*.35;
+      lamp.intensity=2.12*(1-mix);
+      // Keep the shader's light list stable across the aisle. Compiling a new
+      // variant when either source crossed zero used to stall the moving camera.
+      lamp.shadow.autoUpdate=mix<1 || !lamp.shadow.map;
+      practical.intensity=lampPower*mix;
+      if(mix) practical.position.copy(rig.lamp);
+      moon.intensity=.58-.42*mix;
+    };
+  }
+
   function resize(nextWidth, nextHeight, portrait) {
     width = canvas.width = Math.ceil(nextWidth / 2);
     height = canvas.height = Math.ceil(nextHeight / 2);
     narrow = portrait;
   }
 
-  function render(camera, lifted) {
+  function render(camera, lifted, turn = 0) {
+    canvas.style.opacity = String(Math.max(0,1-turn*2.4));
+    if (turn >= .42) return;
+    if (isNight()) {
+      if (lifted) lifted.object.element.style.removeProperty('--shot-exposure');
+      return;
+    }
     context.clearRect(0, 0, width, height);
     function vertex(index) {
       point.project(camera);
@@ -113,5 +191,5 @@ export function createWindowLight(parent) {
       context.restore();
     }
   }
-  return { resize, render };
+  return { attach, resize, render, isNight };
 }

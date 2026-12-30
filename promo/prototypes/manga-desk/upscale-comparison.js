@@ -1,14 +1,20 @@
 import demoOriginal from './assets/upscale-before.webp';
 import demoManga from './assets/upscale-after.webp';
-import { createImageStatus, previewAsset } from './preview-images.js';
+import { createMediaStatus, previewAsset } from './preview-images.js';
+import { createDetailView } from './upscale-detail.js';
 
 const localImages = import.meta.glob('./.local-art/upscale/*.webp', { eager: true, query: '?url', import: 'default' });
 const modelNames = { manga: 'MangaJaNai 2×', esrgan: 'Real-ESRGAN 4×' };
 
-function sample(page, ratio) {
+function sample(page, ratio, x, y) {
   const prefix = `.local-art/upscale/${String(page).padStart(2, '0')}`;
   return {
-    page, ratio,
+    page, ratio, x, y,
+    full: {
+      original: localImages[`${prefix}-original.webp`],
+      manga: localImages[`${prefix}-manga.webp`],
+      esrgan: localImages[`${prefix}-esrgan.webp`],
+    },
     original: previewAsset(localImages, `${prefix}-original`),
     manga: previewAsset(localImages, `${prefix}-manga`),
     esrgan: previewAsset(localImages, `${prefix}-esrgan`),
@@ -16,8 +22,8 @@ function sample(page, ratio) {
 }
 
 const spreads = [
-  [sample(2, 913 / 1500), sample(3, 938 / 1477)],
-  [sample(47, 738 / 1200), sample(48, 789 / 1200)],
+  [sample(2, 913 / 1500, .424, .235), sample(3, 938 / 1477, .61, .34)],
+  [sample(47, 738 / 1200, .33, .49), sample(48, 789 / 1200, .35, .36)],
 ].map((pages) => pages.filter((page) => page.original && page.manga)).filter((pages) => pages.length);
 if (!spreads.length) {
   spreads.push([{ ratio: 410 / 230, original: demoOriginal, manga: demoManga }]);
@@ -29,19 +35,21 @@ export function createUpscaleComparison() {
     labels: modelNames,
     fallbackTitle: '神奈川冲浪里',
     sourceLabel: '对照样张',
+    detail: true,
   });
   comparison.frame.classList.add('upscale-comparison');
   return comparison;
 }
 
-export function createPageComparison({ spreads, labels, fallbackTitle, sourceLabel = '原图', reverseSpread = false }) {
+export function createPageComparison({ spreads, labels, fallbackTitle, sourceLabel = '原图', reverseSpread = false, detail = false }) {
   const frame = document.querySelector('#comparison-template').content.firstElementChild.cloneNode(true);
   const zoom = frame.querySelector('.comparison-zoom');
   const spread = frame.querySelector('.comparison-spread');
   const slider = frame.querySelector('.comparison-split');
   const originals = frame.querySelector('[data-layer="original"]');
   const enhanced = frame.querySelector('[data-layer="enhanced"]');
-  const trackImages = createImageStatus(frame.querySelector('.comparison-mat'));
+  const detailView = detail ? createDetailView(frame) : null;
+  const { trackImages } = createMediaStatus(frame.querySelector('.comparison-mat'));
   const modelLabel = frame.querySelector('[data-model-label]');
   const models = frame.querySelector('.comparison-models');
   const variants = Object.keys(labels);
@@ -75,15 +83,36 @@ export function createPageComparison({ spreads, labels, fallbackTitle, sourceLab
     const label = labels[version] ?? sourceLabel;
     const width = pages.reduce((sum, page) => sum + page.ratio, 0);
     const ordered = reverseSpread ? [...pages].reverse() : pages;
-    layer.replaceChildren(...ordered.map((page) => {
+    const images = ordered.map((page) => {
       const image = new Image();
       image.alt = `${page.page ? `第 ${page.page} 页` : fallbackTitle} · ${label}`;
       image.decoding = 'async';
       image.draggable = false;
       image.style.width = `${page.ratio / width * 100}%`;
+      const full = page.full?.[version];
+      if (full && full !== page[version]) {
+        image.addEventListener('load', async () => {
+          if (!image.isConnected) return;
+          const large = new Image();
+          large.fetchPriority = 'low';
+          large.src = full;
+          try {
+            await large.decode();
+            if (image.isConnected) image.src = full;
+          } catch {
+            // Leave the working mobile preview in place if the larger asset fails.
+          }
+        }, { once: true });
+      }
       image.src = page[version];
       return image;
-    }));
+    });
+    if (detailView) {
+      const print = document.createElement('div');
+      print.className = 'comparison-print';
+      print.append(...images);
+      layer.replaceChildren(print);
+    } else layer.replaceChildren(...images);
   }
 
   function groups() {
@@ -115,9 +144,10 @@ export function createPageComparison({ spreads, labels, fallbackTitle, sourceLab
 
     if (visiblePages !== pages) {
       const first = reverseSpread ? pages.at(-1) : pages[0];
-      slider.value = Math.round(50 * first.ratio / ratio);
+      slider.value = detailView ? 50 : Math.round(50 * first.ratio / ratio);
       updateSplit();
       if (ready) showImages(originals, pages, 'original');
+      if (ready) detailView?.select(pages, selectedPage);
     }
     if (ready && (visiblePages !== pages || visibleModel !== model)) showImages(enhanced, pages, model);
     if (ready) {
@@ -128,7 +158,10 @@ export function createPageComparison({ spreads, labels, fallbackTitle, sourceLab
   }
 
   slider.addEventListener('input', updateSplit);
-  wide.addEventListener('change', paint);
+  wide.addEventListener('change', () => {
+    if (detailView && ready) selectedPage = detailView.currentPage();
+    paint();
+  });
   for (const button of modelButtons) {
     button.addEventListener('click', () => {
       preferredModel = button.dataset.model;

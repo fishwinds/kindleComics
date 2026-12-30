@@ -9,9 +9,12 @@
     "preview": "vite preview --host 127.0.0.1 --port 4178 --strictPort"
   },
   "dependencies": {
-    "three": "0.185.0"
+    "gsap": "^3.15.1",
+    "three": "0.185.0",
+    "vue": "3.5"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
     "vite": "6.4.3"
   }
 }
