@@ -84,7 +84,11 @@ async function releaseInfo() {
     ...(!import.meta.env.DEV ? [signed(r2 + '/updates-stable/desktop.json')] : []), get('/api/updates/windows.json')]);
   const releases = results.filter(item => item.status === 'fulfilled' && /^v\d+\.\d+\.\d+$/.test(item.value?.tag_name))
     .map(item => item.value).filter(item => !item.draft && !item.prerelease);
-  return releases.sort((a, b) => b.tag_name.localeCompare(a.tag_name, 'en', { numeric: true }))[0];
+  const latest = releases.sort((a, b) => b.tag_name.localeCompare(a.tag_name, 'en', { numeric: true }))[0];
+  if (!latest?.signed) return latest;
+  // A signed mirror index alone does not prove that the GitHub draft is public.
+  const github = releases.find(item => !item.signed && item.tag_name === latest.tag_name);
+  return { ...latest, githubReady: desktopSources(github, ['github']).length > 0 };
 }
 
 // A source is offered only when both buttons work for the same release.
@@ -102,17 +106,32 @@ export function desktopSources(release, keys, blobBase) {
   })).filter(source => source.windows && source.macos);
 }
 
-function standalone(version) {
-  return {
+// The two public mirrors were verified independently of GitHub Latest. Keep the
+// candidate label until the same (or a newer) release reaches a stable feed.
+export function candidateSources() {
+  const version = '0.2.0';
+  const candidate = {
     tag_name: 'v' + version,
     assets: ['Windows-x64-Setup.exe', 'macOS-arm64.zip'].map(suffix => ({
       name: 'KindleComics-' + version + '-' + suffix, state: 'uploaded',
     })),
   };
+  return desktopSources(candidate, ['cnb', 'cloudflare']).map(source => ({ ...source, candidate: true }));
+}
+
+export function shouldRefreshSources(current, release) {
+  if (!release || release.draft || release.prerelease) return false;
+  const order = release.tag_name.localeCompare(current.tag, 'en', { numeric: true });
+  if (order !== 0) return order > 0;
+  if (current.candidate) return true;
+  return !!current.mirrorsOnly && (!release.signed || !!release.githubReady);
 }
 
 async function publicSources(release) {
-  const sources = desktopSources(release, ['cnb', 'cloudflare', 'vercel', 'github', 'relay'], import.meta.env.VITE_DOWNLOAD_BLOB_BASE);
+  const mirrorsOnly = release.signed && !release.githubReady;
+  const keys = ['cnb', 'cloudflare', 'vercel'];
+  if (!mirrorsOnly) keys.push('github', 'relay');
+  const sources = desktopSources(release, keys, import.meta.env.VITE_DOWNLOAD_BLOB_BASE);
   const available = await Promise.all(sources.map(async source => {
     if (source.id === 'github') return true;
     // CNB's storage redirects do not permit cross-origin browser HEAD checks.
@@ -120,7 +139,7 @@ async function publicSources(release) {
     const checks = await Promise.all([source.windows, source.macos].map(availableMirror));
     return checks.every(Boolean);
   }));
-  return sources.filter((_, index) => available[index]);
+  return sources.filter((_, index) => available[index]).map(source => ({ ...source, mirrorsOnly }));
 }
 
 const sampleBytes = 256 * 1024;
@@ -180,14 +199,8 @@ export function bindDesktopDownloads(board) {
   let checkedAt = 0;
   let pending = false;
 
-  // Local review can use the verified candidate mirrors while GitHub is a draft.
-  // Vite drops this block (including the candidate hash) from a production build.
-  let preview = [];
-  if (import.meta.env.DEV && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
-    preview = desktopSources(standalone('0.2.0'), ['cnb', 'cloudflare']).map(source => ({ ...source, candidate: true }));
-    dialog.querySelector('.mac-candidate code').textContent = 'b4c367589bf102372434c23dbb640214247baa3f2100296bc3a050b7e8b98af8';
-  }
-  let sources = [...preview, ...desktopSources(standalone('0.1.9'), ['github', 'relay'])];
+  let sources = candidateSources();
+  dialog.querySelector('.mac-candidate code').textContent = 'b4c367589bf102372434c23dbb640214247baa3f2100296bc3a050b7e8b98af8';
 
   function drawLinks() {
     const source = selected();
@@ -207,8 +220,8 @@ export function bindDesktopDownloads(board) {
     zip.setAttribute('aria-label', '下载部署包 ' + zip.title);
     dialog.querySelector('.mac-candidate').hidden = !source.candidate;
     const notes = dialog.querySelector('.mac-notes');
-    notes.hidden = !!source.candidate;
-    if (source.candidate) notes.removeAttribute('href');
+    notes.hidden = !!source.candidate || !!source.mirrorsOnly;
+    if (notes.hidden) notes.removeAttribute('href');
     else notes.href = source.helpUrl;
   }
 
@@ -304,7 +317,7 @@ export function bindDesktopDownloads(board) {
       // Start network timeouts after the initial 3D scene has been drawn.
       await new Promise(requestAnimationFrame);
       const release = await releaseInfo();
-      if (!release || release.tag_name.localeCompare(sources.at(-1).tag, 'en', { numeric: true }) <= 0) return;
+      if (!shouldRefreshSources(sources[0], release)) return;
       const ready = await publicSources(release);
       if (!ready.length) return;
       // Avoid invalidating source buttons while the user is comparing results.

@@ -1,11 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { desktopSources, installerPlans, measureSource } from './desktop-downloads.js';
+import { candidateSources, desktopSources, installerPlans, measureSource, shouldRefreshSources } from './desktop-downloads.js';
 
 const blob = 'https://sample-store.public.blob.vercel-storage.com';
 const release = (...names) => ({
   tag_name: 'v1.2.3',
   assets: names.map(name => ({ name, state: 'uploaded' })),
+});
+
+test('the initial choices are the verified 0.2.0 pairs, even when stable feeds are offline', () => {
+  const sources = candidateSources();
+  assert.deepEqual(sources.map(s => s.id), ['cnb', 'cloudflare']);
+  const roots = ['https://cnb.cool/fishwinds1/kindleComics/-/releases/download',
+    'https://kindlecomics-downloads.fish1989612.workers.dev/r2'];
+  for (const [i, source] of sources.entries()) {
+    assert.equal(source.candidate, true);
+    assert.equal(source.tag, 'v0.2.0');
+    const base = roots[i] + '/v0.2.0/KindleComics-0.2.0-';
+    assert.equal(source.windows, base + 'Windows-x64-Setup.exe');
+    assert.equal(source.macos, base + 'macOS-arm64.zip');
+  }
+});
+
+test('older releases cannot replace the mirrors, but a same-version promotion can', () => {
+  const [current] = candidateSources();
+  const stable = { tag_name: current.tag };
+  for (const item of [undefined, { tag_name: 'v0.1.9' }, { ...stable, draft: true }, { ...stable, prerelease: true }]) {
+    assert.equal(shouldRefreshSources(current, item), false);
+  }
+  assert.equal(shouldRefreshSources(current, stable), true);
+  assert.equal(shouldRefreshSources({ tag: current.tag }, stable), false);
+  assert.equal(shouldRefreshSources({ tag: current.tag, mirrorsOnly: true }, stable), true);
+  assert.equal(shouldRefreshSources({ tag: current.tag }, { tag_name: 'v0.10.0' }), true);
 });
 
 test('the standalone Windows and Mac installers use the exact version on all four sources', () => {
