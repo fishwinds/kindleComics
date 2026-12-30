@@ -21,8 +21,13 @@ jobs:
         run: |
           python -u - <<'PY'
           import tempfile,time,concurrent.futures,os,requests
-          token=os.environ["CNB_TOKEN"].strip()
-          if not token or not token.isascii() or any(c.isspace() for c in token):raise SystemExit("Invalid CNB_TOKEN format")
+          import re
+          token=os.environ["CNB_TOKEN"].strip().lstrip("\ufeff")
+          token=re.sub(r"^(?:(?:export\s+)?CNB_TOKEN\s*=\s*|Authorization:\s*)","",token,flags=re.I)
+          token=re.sub(r"^Bearer\s+","",token,flags=re.I).strip().strip("'\"")
+          token="".join(token.split())
+          if not re.fullmatch(r"[a-zA-Z0-9+/=._~-]+",token):raise SystemExit("CNB_TOKEN needs a replacement in GitHub Settings")
+          print("::add-mask::"+token)
           os.environ["CNB_TOKEN"]=token
           from pathlib import Path
           from scripts.mirror_channels import github_release,github_file,sha,verify_index,PUBLIC,verify_candidate,release,put_cnb,verify_download,CNB
