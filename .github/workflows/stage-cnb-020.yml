@@ -1,7 +1,7 @@
 name: Stage and verify 0.2.0 CNB candidate only
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
 concurrency: windows-r2-mirror
 jobs:
   stage:
