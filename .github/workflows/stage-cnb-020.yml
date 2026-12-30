@@ -20,7 +20,10 @@ jobs:
           CNB_BRANCH: ${{ vars.CNB_BRANCH }}
         run: |
           python -u - <<'PY'
-          import tempfile,time,concurrent.futures
+          import tempfile,time,concurrent.futures,os,requests
+          token=os.environ["CNB_TOKEN"].strip()
+          if not token or not token.isascii() or any(c.isspace() for c in token):raise SystemExit("Invalid CNB_TOKEN format")
+          os.environ["CNB_TOKEN"]=token
           from pathlib import Path
           from scripts.mirror_channels import github_release,github_file,sha,verify_index,PUBLIC,verify_candidate,release,put_cnb,verify_download,CNB
           tag="v0.2.0"
@@ -32,7 +35,10 @@ jobs:
           expected="a69bbd655f01fab08264a217095200cd13de27e72aac7586fda71a05086e1cf9"
           index=verify_index(file.read_bytes(),PUBLIC.read_bytes(),"desktop")
           verify_candidate(index,tag,uploaded,expected,sha(file))
-          record=release(tag)
+          try:
+              record=release(tag)
+          except requests.RequestException as exc:
+              raise SystemExit(type(exc).__name__) from None
           assert record.get("prerelease",True) and record["tag_name"]==tag
           print("CNB candidate",tag,"id",record["id"])
           def check(pair):
