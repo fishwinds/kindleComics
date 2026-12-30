@@ -1,0 +1,78 @@
+# KindleComics 0.2.0 · Linux x86-64
+# sh deploy.sh main   仅书库
+# sh deploy.sh ai     书库和 CPU 运算服务
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  manga:
+    image: fishwinds/kindlecomics:0.2.0@sha256:1fa52144ee12ff21bb1d88e42e80a05992386641a23974c8dc3fb1595a34cc49
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    shm_size: 1gb
+    logging: *logging
+    environment:
+      MANGA_LIBRARY_HOST_PATH: ${MANGA_LIBRARY_HOST_PATH:-./library}
+      MANGA_LIBRARY_ALLOWED_ROOTS: /app/library
+      MANGA_VNC_PASSWORD: ${MANGA_VNC_PASSWORD:?Set MANGA_VNC_PASSWORD in .env or run sh deploy.sh}
+      MANGA_VNC_PORT: ${MANGA_VNC_PORT:-6080}
+      MANGA_NAS_WORKER_TOKEN: ${MANGA_NAS_WORKER_TOKEN:-}
+      MANGA_AI_WORKER_TOKEN: ${MANGA_AI_WORKER_TOKEN:-}
+      MANGA_SOURCE_CREDENTIAL_KEY: ${MANGA_SOURCE_CREDENTIAL_KEY:-}
+      MANGA_RAKUTEN_APPLICATION_ID: ${MANGA_RAKUTEN_APPLICATION_ID:-}
+      MANGA_RAKUTEN_ACCESS_KEY: ${MANGA_RAKUTEN_ACCESS_KEY:-}
+    ports:
+      - "${MANGA_BIND_IP:-0.0.0.0}:${MANGA_PORT:-4987}:4987"
+      - "${MANGA_BIND_IP:-0.0.0.0}:${MANGA_VNC_PORT:-6080}:6080"
+    volumes:
+      - "${MANGA_LIBRARY_HOST_PATH:-./library}:/app/library"
+
+  nas-ai:
+    profiles: ["ai"]
+    image: fishwinds/kindlecomics-ai:0.2.0@sha256:2dc8512bfbb257fb211f7ef30f29159a291be933b3bf7eceba8c3eb8a3ade46e
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 90s
+    logging: *logging
+    depends_on:
+      manga:
+        condition: service_healthy
+    environment:
+      MANGA_NAS_SERVER: http://manga:4987
+      MANGA_NAS_WORKER_TOKEN: ${MANGA_NAS_WORKER_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ "$${#MANGA_NAS_WORKER_TOKEN}" -lt 32 ]; then
+          echo 'Set an independent MANGA_NAS_WORKER_TOKEN (at least 32 characters) in .env.' >&2
+          exit 1
+        fi
+        exec python -u nas_worker.py
+    volumes:
+      - nas-ai-models:/models
+      - ./offline-components:/offline:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json,os,time,pathlib;
+          data=json.loads(pathlib.Path('/tmp/kindlecomics-nas-ai-sync.json').read_bytes());
+          ok=data['fingerprint']==os.environ['MANGA_NAS_AI_FINGERPRINT'] and
+          0 <= time.time()-data['checked_at'] < 30 and pathlib.Path('/proc',str(data['pid']),'stat').is_file();
+          raise SystemExit(0 if ok else 1)
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+volumes:
+  nas-ai-models:
