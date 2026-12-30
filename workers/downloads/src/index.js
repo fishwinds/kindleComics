@@ -1,9 +1,14 @@
-const RELEASE_RE = /^v\d+\.\d+\.\d+$/;
+const RELEASE_RE = /^(?:v|plugins-)\d+\.\d+\.\d+$/;
+const isPointer = (tag, filename) => tag === "updates-stable" && /^(desktop|plugins)\.json$/.test(filename);
 const GITHUB_ASSET_PATTERNS = [
+  /^KindleComics-\d+\.\d+\.\d+-Windows-x64-Setup\.(exe|SHA256\.json)$/,
+  /^KindleComics-\d+\.\d+\.\d+-macOS-arm64\.zip(?:\.sha256)?$/,
+  /^appcast-macos(?:-cnb|-r2|-relay)?\.xml$/,
+  /^[A-Za-z0-9][A-Za-z0-9._-]+\.delta$/,
   /^(?:core|ai|translation)-\d+\.\d+\.\d+\.part\d{3}$/,
   /^patch-core-\d+\.\d+\.\d+-to-\d+\.\d+\.\d+\.part\d{3}$/,
   /^component-[a-z0-9-]+-\d+\.\d+\.\d+\.part\d{3}$/,
-  /^component-catalog\.(?:json|sig)$/,
+  /^component-catalog(?:-macos)?\.(?:json|sig)$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
   /^KindleComics-AI-\d+\.\d+\.\d+-SHA256\.json$/,
   /^KindleComics-Translation-\d+\.\d+\.\d+-\d{2}-of-\d{2}\.zip$/,
@@ -47,7 +52,7 @@ function permittedGithubAsset(filename) {
 }
 
 async function proxyGithub(request, tag, filename) {
-    if (!RELEASE_RE.test(tag) || (!permittedGithubAsset(filename) && filename !== "SHA256SUMS.json")) {
+  if (!isPointer(tag, filename) && (!RELEASE_RE.test(tag) || (!permittedGithubAsset(filename) && filename !== "SHA256SUMS.json"))) {
     return new Response("Not found", { status: 404, headers: responseHeaders() });
   }
 
@@ -75,11 +80,19 @@ async function proxyGithub(request, tag, filename) {
 }
 
 async function downloadFromR2(request, env, tag, filename) {
+  if (isPointer(tag, filename)) {
+    const object = await env.RELEASES.get(`kindlecomics/channels/${tag}/${filename}`);
+    if (!object) return new Response(null, { status: 404, headers: responseHeaders() });
+    return new Response(request.method === "HEAD" ? null : object.body, {
+      headers: responseHeaders({ "Content-Type": "application/json", "Cache-Control": "no-cache" }),
+    });
+  }
   if (!RELEASE_RE.test(tag) || !/^[A-Za-z0-9._-]+$/.test(filename)) {
     return new Response("Not found", { status: 404, headers: responseHeaders() });
   }
 
-  const indexObject = await env.RELEASES.get("kindlecomics/windows/active.json");
+  const channel = await env.RELEASES.get(`kindlecomics/channels/tags/${tag}.json`);
+  const indexObject = channel || await env.RELEASES.get("kindlecomics/windows/active.json");
   if (!indexObject) {
     return new Response("No mirrored release is active", { status: 503, headers: responseHeaders() });
   }
@@ -92,7 +105,10 @@ async function downloadFromR2(request, env, tag, filename) {
   const asset = index.tag === tag ? index.assets?.[filename] : null;
   const macArchive = `KindleComics-${tag.slice(1)}-macOS-arm64.zip`;
   const platform = filename === macArchive || filename === macArchive + ".sha256" ? "macos" : "windows";
-  if (!asset || asset.key !== `kindlecomics/${platform}/${tag}/${filename}`
+  const validKey = channel
+    ? /^kindlecomics\/channels\/sha256\/[a-f0-9]{64}$/.test(asset?.key)
+    : asset?.key === `kindlecomics/${platform}/${tag}/${filename}`;
+  if (!asset || !validKey
       || !Number.isSafeInteger(asset.size) || asset.size < 1) {
     return new Response("Not found", { status: 404, headers: responseHeaders() });
   }

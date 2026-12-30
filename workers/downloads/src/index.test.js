@@ -2,6 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./index.js";
 
+test("both release channels serve independent R2 metadata and content-addressed bytes", async () => {
+  const hashKey = "kindlecomics/channels/sha256/" + "a".repeat(64);
+  const tag = "plugins-1.3.0";
+  const name = "component-extra-1.3.0.part000";
+  const base = "https://example.test/r2/";
+  const env = { RELEASES: { async get(key, options) {
+    if (key === "kindlecomics/channels/updates-stable/plugins.json") return { body: "signed" };
+    if (key === "kindlecomics/channels/tags/" + tag + ".json") return {
+      json: async () => ({ tag, assets: { [name]: { key: hashKey, size: 4 }, bad: { key: "outside", size: 3 } } }),
+    };
+    assert.equal(key, hashKey);
+    assert.deepEqual(options.range, { offset: 1, length: 3 });
+    return { body: "123", writeHttpMetadata() {} };
+  } } };
+  const pointer = await worker.fetch(new Request(base + "updates-stable/plugins.json"), env);
+  assert.equal(await pointer.text(), "signed");
+  assert.equal(pointer.headers.get("Cache-Control"), "no-cache");
+  const part = await worker.fetch(new Request(base + tag + "/" + name, { headers: { Range: "bytes=1-" } }), env);
+  assert.equal(part.status, 206);
+  assert.equal(await part.text(), "123");
+  assert.equal((await worker.fetch(new Request(base + tag + "/bad"), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(base + "updates-stable/evil"), env)).status, 404);
+});
+
 test("health endpoint reports the download service", async () => {
   const response = await worker.fetch(new Request("https://example.test/health"), {});
 
@@ -30,6 +54,11 @@ test("GitHub proxy only forwards approved release assets and preserves ranges", 
     assert.equal(response.headers.get("Content-Range"), "bytes 2-6/10");
     assert.equal(await response.text(), "chunk");
 
+    for (const asset of ["updates-stable/desktop.json", "plugins-1.0.0/component-catalog.json",
+      "v1.0.0/appcast-macos-relay.xml", "v1.0.0/KindleComics-1.0.0-macOS-arm64.zip",
+      "v1.0.0/KindleComics1.0.0-0.9.0.delta"]) {
+      assert.equal((await worker.fetch(new Request("https://example.test/github/" + asset), {})).status, 206);
+    }
     const rejected = await worker.fetch(new Request(
       "https://example.test/github/v0.1.4/other-user/private.zip",
     ), {});
@@ -40,6 +69,7 @@ test("GitHub proxy only forwards approved release assets and preserves ranges", 
     ), {});
     assert.equal(translation.status, 206);
     for (const name of ["component-catalog.json", "component-catalog.sig",
+      "component-catalog-macos.json", "component-catalog-macos.sig", "component-macos-mihon-0.1.6.part000",
       "component-mangajanai-1200-0.1.6.part000", "patch-core-0.1.5-to-0.1.6.part000"]) {
       const asset = await worker.fetch(new Request(`https://example.test/github/v0.1.6/${name}`), {});
       assert.equal(asset.status, 206);
@@ -67,6 +97,7 @@ test("R2 route serves the active version and returns byte ranges", async () => {
   const env = {
     RELEASES: {
       async get(key, options) {
+        if (key.startsWith("kindlecomics/channels/")) return null;
         calls.push({ key, options });
         if (key === "kindlecomics/windows/active.json") {
           return { json: async () => ({
@@ -117,6 +148,7 @@ test("R2 route rejects stale versions and invalid ranges", async () => {
         if (key === "kindlecomics/windows/active.json") {
           return { json: async () => ({ tag: "v0.1.4", assets: {} }) };
         }
+        if (key.startsWith("kindlecomics/channels/")) return null;
         throw new Error("file should not be requested");
       },
     },
@@ -141,6 +173,7 @@ test("R2 route rejects stale versions and invalid ranges", async () => {
             },
           }) };
         }
+        if (key.startsWith("kindlecomics/channels/")) return null;
         throw new Error("invalid range should not request the object");
       },
     },
@@ -157,6 +190,7 @@ test("R2 serves macOS assets from the indexed platform path", async () => {
   const key = `kindlecomics/macos/v0.1.6/${name}`;
   const env = { RELEASES: {
     async get(indexKey) {
+      if (indexKey.startsWith("kindlecomics/channels/")) return null;
       assert.equal(indexKey, "kindlecomics/windows/active.json");
       return { json: async () => ({ tag: "v0.1.6", assets: { [name]: { key, size: 50 } } }) };
     },
