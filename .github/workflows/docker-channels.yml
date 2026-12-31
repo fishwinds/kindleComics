@@ -1,0 +1,46 @@
+name: Promote verified NAS images
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Stage or activate signed desktop updates"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nas-official-channels
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: >-
+      github.repository == 'fishwinds/kindleComics' &&
+      (github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))) &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Match the approved installer to the official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh api repos/fishwinds/kindleComics/releases/latest --jq '.tag_name')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+          python -m pip install requests
+      - name: Verify pinned manifests and publish the two channels
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            python scripts/docker_channels.py verify --version "$VERSION" --kit docker/installer
+            echo "::warning::Verification only. Set DOCKERHUB_TOKEN for hosted promotion or run local-release.ps1 DockerHub."
+            exit 0
+          fi
+          python scripts/docker_channels.py publish --version "$VERSION" --kit docker/installer
