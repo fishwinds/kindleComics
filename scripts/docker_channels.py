@@ -86,6 +86,7 @@ def access(repo, credentials):
         body = json.loads(base64.urlsafe_b64decode(token.split('.')[1] + '==='))
         require(any(item['name'] == repo and 'push' in item['actions'] for item in body.get('access', ())),
                 'Docker Hub push permission missing for ' + repo)
+        print('Verified push permission', repo, flush=True)
     return {'Authorization': 'Bearer ' + token, 'Accept': ACCEPT}
 
 
@@ -153,6 +154,7 @@ def promote(pair, auth, sources, previous):
                 current = manifest(repo, tag, auth[repo], optional=True)
                 prior = previous[repo, tag]
                 if current is not None and digest(current.content) == pair[repo][1]:
+                    print('Already current', repo, tag, pair[repo][1], flush=True)
                     continue
                 require((current is None and prior is None) or
                         (current is not None and prior is not None and current.content == prior.content),

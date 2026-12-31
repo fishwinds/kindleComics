@@ -47,3 +47,16 @@ jobs:
             args+=(--activate "${ACCEPTED:?Missing installation approval digest}")
           fi
           python -m scripts.mirror_channels "${args[@]}"
+  # Releases created with GITHUB_TOKEN may not emit a downstream release workflow.
+  promote-nas:
+    needs: verify
+    if: >-
+      github.repository == 'fishwinds/kindleComics' && github.ref == 'refs/heads/main' &&
+      inputs.phase == 'activate' && startsWith(inputs.tag, 'v')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-channels.yml
+    with:
+      approved_tag: ${{ inputs.tag }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
