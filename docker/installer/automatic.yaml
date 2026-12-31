@@ -1,0 +1,56 @@
+services:
+  manga:
+    environment:
+      MANGA_BACKEND_STARTUP_ID: ${KC_PROBE_TOKEN:?Run sh deploy.sh main-auto or ai-auto}
+
+  guard:
+    image: docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
+    restart: unless-stopped
+    init: true
+    entrypoint: ["sh", "/kit/guard.sh", "serve"]
+    network_mode: none
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      com.centurylinklabs.watchtower.scope: kc-${COMPOSE_PROJECT_NAME}
+      com.centurylinklabs.watchtower.lifecycle.pre-check: "sh /kit/guard.sh check"
+      com.centurylinklabs.watchtower.lifecycle.pre-check-timeout: "0"
+    environment:
+      KC_PROJECT: ${COMPOSE_PROJECT_NAME}
+      KC_DIR: ${KC_DIR:?Run sh deploy.sh}
+      KC_AI: ${KC_AI:?Run sh deploy.sh}
+      KC_PROBE_TOKEN: ${KC_PROBE_TOKEN:?Run sh deploy.sh}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./compose.yaml:/kit/compose.yaml:ro
+      - ./automatic.yaml:/kit/automatic.yaml:ro
+      - ./.env:/kit/.env:ro
+      - ./guard.sh:/kit/guard.sh:ro
+      - ./guard.py:/kit/guard.py:ro
+      - kc-updates:/state
+    logging: &logs
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+
+  watchtower:
+    image: nickfedor/watchtower:1.27.0@sha256:76381e88c66cfd3b79ea0878b4728f47400273d07d001a0eba39d74c126fa4d0
+    depends_on: [guard]
+    restart: unless-stopped
+    network_mode: none
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+      com.centurylinklabs.watchtower.scope: kc-${COMPOSE_PROJECT_NAME}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: Asia/Shanghai
+      WATCHTOWER_SCHEDULE: "${KC_SCHEDULE:-0 0 4 * * *}"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCOPE: kc-${COMPOSE_PROJECT_NAME}
+      WATCHTOWER_MONITOR_ONLY: "true"
+      WATCHTOWER_NO_PULL: "true"
+      WATCHTOWER_LIFECYCLE_HOOKS: "true"
+      WATCHTOWER_CLEANUP: "false"
+    logging: *logs
+
+volumes:
+  kc-updates:
