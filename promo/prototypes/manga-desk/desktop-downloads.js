@@ -106,24 +106,24 @@ export function desktopSources(release, keys, blobBase) {
   })).filter(source => source.windows && source.macos);
 }
 
-// The two public mirrors were verified independently of GitHub Latest. Keep the
-// candidate label until the same (or a newer) release reaches a stable feed.
-export function candidateSources() {
+// Keep the verified release available while the metadata requests are pending
+// and when a cached feed still describes an older version.
+export function baselineSources() {
   const version = '0.2.0';
-  const candidate = {
+  const release = {
     tag_name: 'v' + version,
+    body: '## macOS 首次打开',
     assets: ['Windows-x64-Setup.exe', 'macOS-arm64.zip'].map(suffix => ({
       name: 'KindleComics-' + version + '-' + suffix, state: 'uploaded',
     })),
   };
-  return desktopSources(candidate, ['cnb', 'cloudflare']).map(source => ({ ...source, candidate: true }));
+  return desktopSources(release, ['cnb', 'cloudflare', 'github', 'relay']);
 }
 
 export function shouldRefreshSources(current, release) {
   if (!release || release.draft || release.prerelease) return false;
   const order = release.tag_name.localeCompare(current.tag, 'en', { numeric: true });
   if (order !== 0) return order > 0;
-  if (current.candidate) return true;
   return !!current.mirrorsOnly && (!release.signed || !!release.githubReady);
 }
 
@@ -204,12 +204,11 @@ export function bindDesktopDownloads(board) {
   let checkedAt = 0;
   let pending = false;
 
-  let sources = candidateSources();
-  dialog.querySelector('.mac-candidate code').textContent = 'b4c367589bf102372434c23dbb640214247baa3f2100296bc3a050b7e8b98af8';
+  let sources = baselineSources();
 
   function drawLinks() {
     const source = selected();
-    const version = source.tag + (source.candidate ? ' 候选' : '');
+    const version = source.tag;
     for (const platform of ['windows', 'macos']) {
       const row = board.querySelector('[data-download-platform="' + platform + '"]');
       const link = row.querySelector('.package-link');
@@ -223,9 +222,9 @@ export function bindDesktopDownloads(board) {
     zip.href = kit.url;
     zip.title = 'Docker v0.2.0 · ' + kit.name;
     zip.setAttribute('aria-label', '下载部署包 ' + zip.title);
-    dialog.querySelector('.mac-candidate').hidden = !source.candidate;
+    dialog.querySelector('.mac-verification').hidden = source.tag !== 'v0.2.0';
     const notes = dialog.querySelector('.mac-notes');
-    notes.hidden = !!source.candidate || !!source.mirrorsOnly;
+    notes.hidden = !!source.mirrorsOnly;
     if (notes.hidden) notes.removeAttribute('href');
     else notes.href = source.helpUrl;
   }
@@ -264,7 +263,7 @@ export function bindDesktopDownloads(board) {
       const row = document.createElement('li');
       const info = document.createElement('div');
       const title = document.createElement('b');
-      title.textContent = item.host || item.name + ' · ' + (item.url ? 'Docker v0.2.0' : item.tag + (item.candidate ? ' 候选' : ''));
+      title.textContent = item.host || item.name + ' · ' + (item.url ? 'Docker v0.2.0' : item.tag);
       const result = document.createElement('span');
       result.textContent = '测速中…';
       info.append(title, result);

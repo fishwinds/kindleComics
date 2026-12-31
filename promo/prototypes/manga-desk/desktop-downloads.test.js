@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { candidateSources, desktopSources, installerPlans, measureSource, shouldRefreshSources } from './desktop-downloads.js';
+import { baselineSources, desktopSources, installerPlans, measureSource, shouldRefreshSources } from './desktop-downloads.js';
 
 const blob = 'https://sample-store.public.blob.vercel-storage.com';
 const release = (...names) => ({
@@ -9,12 +9,14 @@ const release = (...names) => ({
 });
 
 test('the initial choices are the verified 0.2.0 pairs, even when stable feeds are offline', () => {
-  const sources = candidateSources();
-  assert.deepEqual(sources.map(s => s.id), ['cnb', 'cloudflare']);
+  const sources = baselineSources();
+  assert.deepEqual(sources.map(s => s.id), ['cnb', 'cloudflare', 'github', 'relay']);
   const roots = ['https://cnb.cool/fishwinds1/kindleComics/-/releases/download',
-    'https://kindlecomics-downloads.fish1989612.workers.dev/r2'];
+    'https://kindlecomics-downloads.fish1989612.workers.dev/r2',
+    'https://github.com/fishwinds/kindleComics/releases/download',
+    'https://kindlecomics-downloads.fish1989612.workers.dev/github'];
   for (const [i, source] of sources.entries()) {
-    assert.equal(source.candidate, true);
+    assert.match(source.helpUrl, /v0\.2\.0#macos-首次打开$/);
     assert.equal(source.tag, 'v0.2.0');
     const base = roots[i] + '/v0.2.0/KindleComics-0.2.0-';
     assert.equal(source.windows, base + 'Windows-x64-Setup.exe');
@@ -22,14 +24,14 @@ test('the initial choices are the verified 0.2.0 pairs, even when stable feeds a
   }
 });
 
-test('older releases cannot replace the mirrors, but a same-version promotion can', () => {
-  const [current] = candidateSources();
+test('older releases cannot replace verified sources and new mirrors can gain GitHub links', () => {
+  const [current] = baselineSources();
   const stable = { tag_name: current.tag };
   for (const item of [undefined, { tag_name: 'v0.1.9' }, { ...stable, draft: true }, { ...stable, prerelease: true }]) {
     assert.equal(shouldRefreshSources(current, item), false);
   }
-  assert.equal(shouldRefreshSources(current, stable), true);
-  assert.equal(shouldRefreshSources({ tag: current.tag }, stable), false);
+  assert.equal(shouldRefreshSources(current, stable), false);
+  assert.equal(shouldRefreshSources({ tag: current.tag, mirrorsOnly: true }, { ...stable, signed: true }), false);
   assert.equal(shouldRefreshSources({ tag: current.tag, mirrorsOnly: true }, stable), true);
   assert.equal(shouldRefreshSources({ tag: current.tag }, { tag_name: 'v0.10.0' }), true);
 });
