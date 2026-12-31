@@ -110,3 +110,18 @@ test('opaque redirects and tiny Docker files never produce a throughput estimate
   }
   assert.equal((await measureSource({ url: './downloads/docker.zip' })).mbps, undefined);
 });
+
+test('a Pages ZIP without HEAD length supports latency checks and rejects HTML or an incorrect length', async t => {
+  const kit = { url: './downloads/docker.zip' };
+  const headers = { 'Content-Type': 'application/zip' };
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(options.method, 'HEAD');
+    return new Response(null, { headers });
+  });
+  assert.ok((await measureSource(kit)).ms > 0);
+  headers['Content-Length'] = '200';
+  await assert.rejects(measureSource(kit), /部署包不可用/);
+  delete headers['Content-Length'];
+  headers['Content-Type'] = 'text/html; charset=UTF-8';
+  await assert.rejects(measureSource(kit), /部署包不可用/);
+});

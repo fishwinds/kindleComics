@@ -163,7 +163,12 @@ export async function measureSource(source, signal) {
   }
   if (source.url) {
     const response = await fetch(source.url, { ...options, method: 'HEAD' });
-    if (!response.ok || Number(response.headers.get('content-length')) !== 4772) throw new Error('部署包不可用');
+    // Cloudflare Pages can omit Content-Length on HEAD. Reject an HTML fallback
+    // even if the server returned 200 for the missing ZIP.
+    const length = response.headers.get('content-length');
+    const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    const matches = length === null ? type === 'application/zip' : Number(length) === 4772;
+    if (!response.ok || !matches || type === 'text/html') throw new Error('部署包不可用');
     return { ms: elapsed() };
   }
   const response = await fetch(source.windows, { ...options, headers: { Range: 'bytes=0-' + (sampleBytes - 1) } });
