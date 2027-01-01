@@ -18,6 +18,8 @@ import { createSourcesDemo } from './sources-demo.js';
 import { createMediaStatus, mobileDesk, previewAsset } from './preview-images.js';
 import { createDeskLighting } from './lighting.js';
 import { bindMusicPlayer } from './music-player.js';
+import { createRecordTarget } from './record-rim.js';
+import { bindDeskFeedback } from './desk-feedback.js';
 import { buildWorld, coffeeForeground, dressStation } from './props.js';
 import deskStyles from './style.css?inline';
 
@@ -110,8 +112,6 @@ const paperBounds = new Sphere();
 const faceBounds = new Box3();
 const dragMin = new Vector2();
 const dragMax = new Vector2();
-const recordCenter = new Vector3();
-const recordEdge = new Vector3();
 const turntableArea = new Box3();
 const turntableBoundsLocal = [
   [-280, -210, 0], [280, -210, 0], [280, 210, 0], [-280, 210, 0],
@@ -381,6 +381,7 @@ function fillTranslation(station, tabs) {
 
 const home = makeStation('desk', [0, 0]);
 const turntable = home.props?.turntable;
+const placeRecord = turntable && createRecordTarget(turntableTrigger, turntable, compact && turntableBounds);
 bindMusicPlayer(document.querySelector('#music-player'), turntableTrigger, (state) => {
   turntable?.setState(state);
   if (turntable && cameraDistance && paperFrustum.intersectsBox(turntableArea)) scheduleRedraw();
@@ -436,6 +437,11 @@ for (const piece of home.objects) {
   piece.destination = piece.object.element.hash.slice(1);
 }
 const backArrow = directionIcon(back.querySelector('.back-direction'));
+directionIcon(document.querySelector('.cabinet-return .back-direction')).style.setProperty('--direction', '180deg');
+const feedback = bindDeskFeedback(home.objects.filter(piece => piece.destination), {
+  reducedMotion, scheduleRedraw, syncPaper,
+  dragging: () => suppressExplorationClick || explorationPointer?.moved,
+});
 
 function resize(render = true) {
   const width = desk.clientWidth;
@@ -489,7 +495,9 @@ function resize(render = true) {
     for (const piece of station.objects) {
       const { object, desktop, portrait: mobile, physical } = piece;
       const [x, y, angle] = portrait ? mobile : desktop;
-      const point = deskPosition(x, y);
+      // Leave room for the two bottom controls on short portrait screens.
+      const toolSpace = portrait && station === home ? MathUtils.clamp(54 * viewHeight / height - 40, 0, 30) : 0;
+      const point = deskPosition(x, y + toolSpace);
       object.position.set(station.center.x + point.x, station.center.y + point.y, (physical?.height ?? 3) + .1);
       object.rotation.set(0, 0, MathUtils.degToRad(angle));
       // Correct some of the vertical compression so the printed UI stays legible.
@@ -606,62 +614,6 @@ function scheduleRedraw() {
   });
 }
 
-function placeTurntableTrigger() {
-  turntableTrigger.hidden = !turntable || worldCanvas.hidden || (focusStation !== 'desk' && !exploring) || Boolean(animation);
-  if (turntableTrigger.hidden) return;
-  if (compact) {
-    const model = turntable.model;
-    model.updateWorldMatrix(true, false);
-    let left = Infinity;
-    let right = -Infinity;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (const [index, corner] of turntableBounds.entries()) {
-      corner.applyMatrix4(model.matrixWorld).project(camera);
-      const x = (corner.x + 1) * layoutWidth / 2;
-      const y = (1 - corner.y) * layoutHeight / 2;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-      corner.set(...turntableBoundsLocal[index]);
-    }
-    const padding = 10;
-    left = Math.max(0, left - padding);
-    right = Math.min(layoutWidth, right + padding);
-    top = Math.max(0, top - padding);
-    bottom = Math.min(layoutHeight, bottom + padding);
-    turntableTrigger.hidden = right - left < 24 || bottom - top < 24;
-    if (!turntableTrigger.hidden) {
-      Object.assign(turntableTrigger.style, {
-        left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px',
-      });
-    }
-    return;
-  }
-  // The desktop target follows the visible record as the viewport changes.
-  const platter = turntable.platter;
-  platter.updateWorldMatrix(true, false);
-  platter.getWorldPosition(recordCenter);
-  recordCenter.project(camera);
-  platter.getWorldPosition(recordEdge);
-  recordEdge.x -= 124 * platter.matrixWorld.getMaxScaleOnAxis();
-  recordEdge.project(camera);
-  const x = (recordCenter.x + 1) * layoutWidth / 2;
-  const y = (1 - recordCenter.y) * layoutHeight / 2;
-  const radius = Math.max(24, (recordCenter.x - recordEdge.x) * layoutWidth / 2);
-  const left = Math.max(0, x - radius);
-  const right = Math.min(layoutWidth, x + radius);
-  const top = Math.max(0, y - radius * .62);
-  const bottom = Math.min(layoutHeight, y + radius * .62);
-  turntableTrigger.hidden = right - left < 24 || bottom - top < 24;
-  if (!turntableTrigger.hidden) {
-    Object.assign(turntableTrigger.style, {
-      left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px',
-    });
-  }
-}
-
 function cullPaper(active) {
   for (const station of stations.values()) {
     for (const { object, dimensions, projected } of station.objects) {
@@ -715,6 +667,7 @@ function projectFace(piece) {
 function draw(lift = 0, elapsed = null) {
   if (focusStation === 'cabinet' && location.hash === '#shelves/demo/read' && !animation) return;
   if (elapsed !== null) poseFallingCards(elapsed);
+  if (elapsed === null || elapsed === dropDuration) feedback.poseCards(performance.now());
   aimCamera(center, cameraDistance * (1 + lift), cabinetAngle);
   portal.nearby(center.x > 5650 || focusStation === 'cabinet');
   const active = stations.get(focusStation);
@@ -744,7 +697,11 @@ function draw(lift = 0, elapsed = null) {
     foreground.draw(camera, center, paperFrustum);
     if (playing && paperFrustum.intersectsBox(turntableArea)) scheduleRedraw();
   }
-  placeTurntableTrigger();
+  if (placeRecord && !worldCanvas.hidden && (focusStation === 'desk' || exploring) && !animation) {
+    placeRecord(clipToScreen, viewProjection, layoutWidth, layoutHeight);
+  } else {
+    turntableTrigger.hidden = true;
+  }
   lighting.render(camera, liftProgress > 0 ? liftedPiece : null, cabinetAngle);
 }
 
@@ -771,6 +728,7 @@ function bindLift(piece, button, label, returnLabel, centerShot = false) {
   element.addEventListener('click', (event) => {
     if (event.target.closest('a, button, input, video, select, label, option')) return;
     if (button.getAttribute('aria-pressed') === 'true') return;
+    feedback.play('card');
     setLift(piece, true);
     button.focus({ preventScroll: true });
   });
@@ -1081,6 +1039,7 @@ window.addEventListener('keydown', (event) => {
   } else if (liftedPiece) {
     closeLift();
   } else if (focusStation !== 'desk') {
+    feedback.play('back');
     goTo('#desk');
   }
 });

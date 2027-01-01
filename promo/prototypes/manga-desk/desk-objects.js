@@ -612,7 +612,7 @@ export function recordPlayer(reducedMotion) {
     return !reducedMotion.matches && (running || elapsed < 860 || speed > .015) && startedAt > 0;
   }
 
-  return { model: atDeskScale(player, 584, 300), platter, setState, update };
+  return { model: atDeskScale(player, 584, 300), vinyl, setState, update };
 }
 
 export function setSquare() {
