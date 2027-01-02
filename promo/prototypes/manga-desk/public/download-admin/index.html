@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://kindlecomics-downloads.fish1989612.workers.dev; base-uri 'none'; form-action 'none'">
+  <title>下载统计 · KindleComics</title>
+  <link rel="stylesheet" href="/download-admin/admin.css">
+  <script type="module" src="/download-admin/admin.js"></script>
+</head>
+<body>
+  <header>
+    <a id="home" href="/#download">
+      <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6q7-2 15 2 8-4 15-2v23q-7-2-15 2-8-4-15-2zM18 8v23M8 13l5 1m-5 5 5 1"/><path fill="currentColor" d="M23 7v13l2.5-3 2.5 2V6z"/></g></svg>
+      KindleComics
+    </a>
+    <button id="theme" type="button">夜间模式</button>
+    <button id="logout" type="button" hidden>退出</button>
+  </header>
+  <main>
+    <form id="login">
+      <small>KindleComics · 私人管理</small>
+      <h1>下载统计</h1>
+      <label for="key">管理员密钥</label>
+      <input id="key" type="password" required autocomplete="current-password" maxlength="256" spellcheck="false">
+      <button class="primary" type="submit">查看统计</button>
+      <p>登录仅在本页有效，闲置 15 分钟后自动退出。</p>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="report" hidden>
+      <div class="toolbar">
+        <h1>下载统计</h1>
+        <div class="controls">
+          <select id="range" aria-label="统计范围">
+            <option value="7">最近 7 天</option>
+            <option value="30" selected>最近 30 天</option>
+            <option value="90">最近 90 天</option>
+            <option value="0">全部日期</option>
+          </select>
+          <button type="button" id="refresh">刷新</button>
+          <button type="button" id="export" class="primary">导出 CSV</button>
+        </div>
+      </div>
+      <p id="dates"></p>
+      <div id="cards"></div>
+      <section class="panel">
+        <div class="toolbar">
+          <h2>下载趋势</h2>
+          <div class="controls">
+            <select id="platform" aria-label="筛选趋势、分布和导出平台">
+              <option value="all">全部平台</option>
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+              <option value="docker">Docker NAS</option>
+            </select>
+            <select id="unit" aria-label="趋势周期">
+              <option value="day">按日</option>
+              <option value="week">按周</option>
+              <option value="month">按月</option>
+            </select>
+          </div>
+        </div>
+        <div id="legend"></div>
+        <div class="scroll"><div id="chart"></div></div>
+        <p id="point" aria-live="polite"></p>
+      </section>
+      <div class="breakdowns">
+        <section class="panel"><h2>版本分布</h2><ol id="versions"></ol></section>
+        <section class="panel"><h2>下载源分布</h2><ol id="sources"></ol></section>
+      </div>
+      <footer>仅统计官网发起的下载。Docker NAS 按部署包计数。同一标签页 15 秒内重复点击合并，拦截统计请求时可能漏计。</footer>
+    </section>
+  </main>
+</body>
+</html>

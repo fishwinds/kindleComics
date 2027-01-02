@@ -1,3 +1,5 @@
+import { bindDownloadCounts } from './download-counts.js';
+
 const releases = 'https://github.com/fishwinds/kindleComics/releases';
 const worker = 'https://kindlecomics-downloads.fish1989612.workers.dev';
 const r2 = worker + '/r2';
@@ -8,10 +10,11 @@ const sites = [
   { host: 'kindlecomics.pages.dev' },
   { host: 'kindlecomics.vercel.app', opaque: true },
 ];
-const dockerZip = 'KindleComics-Docker-0.2.0.zip';
+const dockerVersion = '0.2.0';
+const dockerZip = 'KindleComics-Docker-' + dockerVersion + '.zip';
 const dockerSources = [
   { id: 'local', name: '本站', url: './downloads/' + dockerZip },
-  { id: 'raw', name: 'GitHub', url: 'https://raw.githubusercontent.com/fishwinds/kindleComics/main/docker/0.2.0/' + dockerZip },
+  { id: 'raw', name: 'GitHub', url: 'https://raw.githubusercontent.com/fishwinds/kindleComics/main/docker/' + dockerVersion + '/' + dockerZip },
 ];
 
 export function installerPlans(release, blobBase) {
@@ -205,6 +208,9 @@ export function bindDesktopDownloads(board) {
   let pending = false;
 
   let sources = baselineSources();
+  const refreshCounts = bindDownloadCounts(board, worker, platform => platform === 'docker'
+    ? { version: dockerVersion, source: docker.value }
+    : { version: selected().tag.slice(1), source: selected().id });
 
   function drawLinks() {
     const source = selected();
@@ -220,7 +226,8 @@ export function bindDesktopDownloads(board) {
     const kit = dockerSources.find(item => item.id === docker.value);
     const zip = board.querySelector('[data-download-platform="docker"] .package-link');
     zip.href = kit.url;
-    zip.title = 'Docker v0.2.0 · ' + kit.name;
+    zip.title = 'Docker v' + dockerVersion + ' · ' + kit.name;
+    zip.closest('li').querySelector('.version').textContent = 'v' + dockerVersion;
     zip.setAttribute('aria-label', '下载部署包 ' + zip.title);
     dialog.querySelector('.mac-verification').hidden = source.tag !== 'v0.2.0';
     const notes = dialog.querySelector('.mac-notes');
@@ -263,7 +270,7 @@ export function bindDesktopDownloads(board) {
       const row = document.createElement('li');
       const info = document.createElement('div');
       const title = document.createElement('b');
-      title.textContent = item.host || item.name + ' · ' + (item.url ? 'Docker v0.2.0' : item.tag);
+      title.textContent = item.host || item.name + ' · ' + (item.url ? 'Docker v' + dockerVersion : item.tag);
       const result = document.createElement('span');
       result.textContent = '测速中…';
       info.append(title, result);
@@ -297,7 +304,7 @@ export function bindDesktopDownloads(board) {
     }
   }
 
-  const titles = { speed: '站点测速', mac: 'macOS 首次打开', docker: 'Docker 部署 · v0.2.0' };
+  const titles = { speed: '站点测速', mac: 'macOS 首次打开', docker: 'Docker 部署 · v' + dockerVersion };
   for (const button of board.querySelectorAll('[data-panel]')) {
     button.onclick = () => {
       const name = button.dataset.panel;
@@ -320,6 +327,7 @@ export function bindDesktopDownloads(board) {
     try {
       // Start network timeouts after the initial 3D scene has been drawn.
       await new Promise(requestAnimationFrame);
+      void refreshCounts();
       const release = await releaseInfo();
       if (!shouldRefreshSources(sources[0], release)) return;
       const ready = await publicSources(release);

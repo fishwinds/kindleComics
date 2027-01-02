@@ -984,6 +984,7 @@ button[aria-pressed="true"] .magnifier::before { content: '−'; }
   list-style: none;
 }
 .download-platforms li {
+  position: relative;
   --pencil: #843939;
   --wash: #f7c3af;
   display: grid;
@@ -1022,6 +1023,19 @@ button[aria-pressed="true"] .magnifier::before { content: '−'; }
 .package-info { margin-top: 2px; line-height: 1.55; gap: 10px; }
 .package-info button { border: 0; padding: 0; background: none; color: var(--pencil); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .package-link { width: 125px; font-size: 20px; color: #fffaec; background: var(--pencil); border-color: var(--pencil); box-shadow: 0 2px #301f29; }
+.download-platforms .package-link { margin-bottom: 22px; }
+.download-count {
+  position: absolute;
+  right: 9px;
+  bottom: 4px;
+  width: 139px;
+  text-align: center;
+  font: 700 14px/18px "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--pencil);
+}
+.download-count.long-total { font-size: 12px; }
+[data-light="night"] .download-count { color: #332333; }
 .package-link::before {
   content: '';
   width: 20px;
@@ -1203,6 +1217,8 @@ noscript p { position: absolute; z-index: 4; inset: 20px auto auto 20px; }
   .version { font-size: 13px; vertical-align: 2px; margin-left: 1px; padding: 2px 4px; }
   .package-info { font-size: 14px; gap: 7px; margin-top: 5px; }
   .package-link { font-size: 16px; width: 75px; gap: 4px; padding: 0; }
+  .download-platforms .package-link { margin-bottom: 0; }
+  .download-count { display: block; position: static; width: auto; text-align: left; margin-top: 2px; font-size: 13px; }
   .package-link::before { width: 16px; height: 16px; }
   .download-platforms .source-picker { grid-column: 2; grid-row: 1; align-self: start; width: 80px; }
   .download-platforms .source-picker select { font-size: 14px; height: 33px; padding-left: 4px; padding-right: 17px; }
