@@ -2,18 +2,46 @@ name: Deploy download Worker
 
 on:
   workflow_dispatch:
+    inputs:
+      initialize_stats:
+        description: "Initialize the named D1 database and install the one-time administrator secret"
+        type: boolean
+        default: false
+
+concurrency: deploy-download-worker
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test Worker
+        working-directory: workers/downloads
+        run: npm test
+      - name: Configure and migrate the download database
+        working-directory: workers/downloads
+        env:
+          DB_ID: ${{ vars.DOWNLOAD_STATS_DB_ID }}
+          INITIALIZE: ${{ inputs.initialize_stats }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ "$INITIALIZE" == true && -z "$DB_ID" ]]; then
+            DB_ID=$(node setup-d1.mjs)
+          fi
+          if [[ ! "$DB_ID" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ || "$DB_ID" == "00000000-0000-0000-0000-000000000000" ]]; then
+            echo "Set DOWNLOAD_STATS_DB_ID to the production D1 database ID first."
+            exit 1
+          fi
+          sed -i "s/00000000-0000-0000-0000-000000000000/$DB_ID/" wrangler.toml
+          npx --yes wrangler@4.177.0 d1 migrations apply DOWNLOAD_STATS --remote
       - name: Ensure the R2 bucket exists
         working-directory: workers/downloads
         env:
@@ -51,9 +79,26 @@ jobs:
             console.log(`Created R2 bucket ${bucketName}`);
           }
           NODE
+      - name: Prepare the initial Worker secret
+        if: inputs.initialize_stats
+        env:
+          TOKEN: ${{ secrets.DOWNLOAD_STATS_BOOTSTRAP }}
+        run: |
+          node <<'NODE'
+          const { TOKEN, RUNNER_TEMP } = process.env;
+          if (!/^[0-9a-f]{64}$/.test(TOKEN ?? "")) throw new Error("Missing one-time administrator secret");
+          require("node:fs").writeFileSync(RUNNER_TEMP + "/stats.json",
+            JSON.stringify({ DOWNLOAD_STATS_TOKEN: TOKEN }), { flag: "wx", mode: 0o600 });
+          NODE
       - name: Deploy Worker
         working-directory: workers/downloads
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy
+          INITIALIZE: ${{ inputs.initialize_stats }}
+        run: |
+          args=()
+          if [[ "$INITIALIZE" == true ]]; then
+            args+=(--secrets-file "$RUNNER_TEMP/stats.json")
+          fi
+          npx --yes wrangler@4.177.0 deploy "${args[@]}"

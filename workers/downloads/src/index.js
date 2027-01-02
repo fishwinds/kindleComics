@@ -1,3 +1,5 @@
+import { handleStats } from "./stats.js";
+
 const RELEASE_RE = /^(?:v|plugins-)\d+\.\d+\.\d+$/;
 const isPointer = (tag, filename) => tag === "updates-stable" && /^(desktop|plugins)\.json$/.test(filename);
 const GITHUB_ASSET_PATTERNS = [
@@ -154,6 +156,7 @@ async function downloadFromR2(request, env, tag, filename) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/stats/")) return handleStats(request, env, url);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: responseHeaders() });
     }

@@ -7,3 +7,14 @@ preview_urls = false
 [[r2_buckets]]
 binding = "RELEASES"
 bucket_name = "kindlecomics-downloads"
+
+# Local-only placeholder. The deploy job supplies the production D1 ID.
+[[d1_databases]]
+binding = "DOWNLOAD_STATS"
+database_name = "kindlecomics-download-stats"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[ratelimits]]
+name = "STATS_LIMITER"
+namespace_id = "30201"
+simple = { limit = 30, period = 60 }
